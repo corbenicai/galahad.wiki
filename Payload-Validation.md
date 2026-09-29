@@ -31,6 +31,20 @@ getting a wrong answer.
 
 ***
 
+## The basics
+
+**How it works**
+1. Before a block is saved, Galahad checks it for impossible values (NaN, infinity) and a wrong size.
+2. A damaged block is refused and never saved.
+3. When a block is read back, its size is checked again. A mismatch is a miss, and the model recomputes.
+
+**How to use it**
+1. The checks are always on. There is nothing to switch on.
+2. Tell Galahad your number format (`dtype`, for example bf16), so it can check the values. See below.
+3. Watch the counters, or handle `MERLIN_ERR_CORRUPT_PAYLOAD` in your code.
+
+***
+
 ## What runs, and when
 
 | Path | Default | What it does |

@@ -30,6 +30,20 @@ their own customer's question.
 
 ***
 
+## The basics
+
+**How it works**
+1. Many requests often start with the same text: rules, a handbook, a system prompt.
+2. Galahad saves that shared start once.
+3. Every next request reuses it and only computes its own, different part.
+
+**How to use it**
+1. **With vLLM:** set `GALAHAD_PAYLOAD_ORDER=chunk` once, before first use.
+2. **With the C API:** call `merlin_router_set_calibration` once at start-up, then save and look up in pieces of at least 64 tokens.
+3. Check the counters to see how much was reused.
+
+***
+
 ## What it saves
 
 Measured on an NVIDIA A40:

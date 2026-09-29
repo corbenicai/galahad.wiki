@@ -31,6 +31,20 @@ the second code does not match, and the system just does the work again.
 
 ***
 
+## The basics
+
+**How it works**
+1. Galahad gives every text two independent fingerprints.
+2. Saved memory is only reused when **both** fingerprints match.
+3. If they do not match, it is a miss. The model does the work again, and the answer stays right.
+
+**How to use it**
+1. Use the functions that end in `_confirmed`: they check both fingerprints.
+2. Treat a miss as normal: compute, then save.
+3. Watch the counters described below.
+
+***
+
 ## The one thing to get right: use the `_confirmed` pair
 
 Both forms exist. They are not the same.

@@ -29,6 +29,20 @@ reason says why.
 
 ***
 
+## The basics
+
+**How it works**
+1. Galahad counts every time saved memory was reused, and the GPU time that saved.
+2. With your GPU price, it turns that time into money.
+3. If a price or setting is missing, it shows no money figure and says what is missing. It never guesses.
+
+**How to use it**
+1. Set your GPU price per hour, where the price comes from, and its date.
+2. Say how busy your GPUs are (the utilisation settings below).
+3. Read the result with `merlin_get_savings`, or from the metrics when you use vLLM.
+
+***
+
 ## Settings
 
 Set these as environment variables.

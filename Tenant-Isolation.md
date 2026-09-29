@@ -33,6 +33,20 @@ set for Bank B in advance keeps the capacity Bank B is owed.
 
 ***
 
+## The basics
+
+**How it works**
+1. Every request says which customer (tenant) it belongs to.
+2. Galahad keeps each tenant's memory separate. A tenant can only find its own memory.
+3. Galahad counts, per tenant, what was found, what was missed and what was pushed out.
+
+**How to use it**
+1. Choose the mode: `single` for one organisation, `multi` when customers must be kept apart.
+2. Pass the customer's `tenant_id` with every request.
+3. Read the counters to see who uses the memory. Set a reservation if a customer needs guaranteed room.
+
+***
+
 ## Setting it up
 
 Choose a tenancy mode. **There is no default**: a server that does not state its

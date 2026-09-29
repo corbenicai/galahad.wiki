@@ -34,6 +34,20 @@ unreadable data, and the key was never on that disk.
 
 ***
 
+## The basics
+
+**How it works**
+1. Before Galahad saves anything, it encrypts it with AES-256-GCM.
+2. The key comes from your key manager when Galahad starts. It is never written to disk.
+3. When Galahad reads a block back, it decrypts it. The model gets exactly the same data.
+
+**How to use it**
+1. Encryption is always on. There is nothing to switch on.
+2. Give Galahad a key before it starts: your key manager in production, or `GALAHAD_KEY_FILE` for a test.
+3. Start Galahad. Without a key it refuses to start, on purpose.
+
+***
+
 ## Giving Galahad a key
 
 **There is nothing to turn on.** The shipped `libgalahad.so` always encrypts.
