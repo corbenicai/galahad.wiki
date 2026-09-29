@@ -155,7 +155,7 @@ understand what a page is about.
 | [Encryption at Rest](Encryption-at-Rest) | ✅ Works | AES-256-GCM over everything on disk, with your own key manager holding the key |
 | [Tenant Isolation](Tenant-Isolation) | ✅ Works, capacity limits are configured | Keeping customers apart, and seeing who crowds whom |
 | [Collision Safety](Collision-Safety) | ✅ Works | Two independent checks before anything is reused, and the function that gives you both |
-| [Payload Validation](Payload-Validation) | ⚠ Write check on, load scan off by default | Refusing a corrupted block before the model ever sees it |
+| [Payload Validation](Payload-Validation) | ✅ Works | Refusing a corrupted block before the model ever sees it |
 
 ### Understanding the numbers
 
