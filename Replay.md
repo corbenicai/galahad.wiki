@@ -151,6 +151,10 @@ replaced with a digest, so the prompt and the answer cannot be read back.
 Strict replay still works. Without it, a bundle contains raw token ids, which
 can rebuild the prompt through the tokenizer, and the recorder warns you.
 
+**A redacted bundle needs its stored memory to still be there.** If a block it
+uses has been removed from the store, replay stops with an error that names the
+step and the block. Keep those blocks, or record again without redaction.
+
 **Side effects are not undone.** The email was still sent.
 
 ***
