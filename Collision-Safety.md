@@ -1,33 +1,35 @@
 <!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # Collision Safety
 
-**Two independent fingerprints must agree before Galahad reuses anything.**
+**Two independent checks must agree before anything is reused.**
 
 | | |
 |---|---|
-| **Status** | Works, when you call the `_confirmed` functions |
-| **Protects against** | accidental collisions |
+| **Status** | ✅ **Works**, and you must call the right function to get it |
+| **Verified** | a forced collision is reused wrongly on the single-check path, and is a miss on the confirmed path |
+| **Scope** | accidental collisions. For protection of the files on disk, see [Encryption at Rest](Encryption-at-Rest) |
 
 ***
 
 ## In plain words
 
-Galahad finds saved memory by a short fingerprint of the text. In theory, two
-different texts can produce the same fingerprint. That is rare, but over
-millions of requests a day, rare things happen.
+Galahad finds saved memory by a short code made from the text. Two different
+texts can, very rarely, get the same code. Rare over millions of requests a day
+still means "eventually".
 
-With only one fingerprint, Galahad could then reuse the **wrong** memory. The
-model would give a fluent, confident and wrong answer.
+With one code, Galahad would then reuse the **wrong** memory, and the model
+would answer fluently, confidently and wrongly, with nothing logged.
 
-So Galahad also checks a second, independent fingerprint. If the two do not
-agree, the lookup is a **miss** and the work is done again. That is slower by
-one computation, and never wrong.
+So a second, independent code is checked too. If the two disagree, the lookup
+simply **misses** and the work is redone. Slower by one computation, never
+wrong.
 
-### Example
+### The everyday example
 
-Two different customer documents get the same short code. With one code, the
-system returns the wrong document and the answer looks normal. With two codes,
-the second code does not match, and the system just does the work again.
+Two different customer documents happen to get the same short code. With one
+code, the system hands back the wrong document and the answer looks perfectly
+reasonable. With two codes, the second one disagrees, and the system just does
+the work again.
 
 ***
 
@@ -47,17 +49,18 @@ the second code does not match, and the system just does the work again.
 
 ## The one thing to get right: use the `_confirmed` pair
 
-Both forms exist. They are not the same.
+Both forms ship. They are not equivalent.
 
-| Call | Checks the second fingerprint? |
+| Call | Checks the second code? |
 |---|---|
-| `merlin_lookup` | **No** |
-| **`merlin_lookup_confirmed`** | **Yes** |
-| `merlin_register_vram` | **No**, stores no second fingerprint |
-| **`merlin_register_vram_confirmed`** | **Yes**, stores it |
+| `merlin_lookup` | ❌ **No** |
+| **`merlin_lookup_confirmed`** | ✅ **Yes** |
+| `merlin_register_vram` | ❌ stores no second code |
+| **`merlin_register_vram_confirmed`** | ✅ stores it |
 
-**Use the `_confirmed` pair on both sides.** Get both fingerprints from
-`merlin_hash_tokens`:
+⭐ **Use the `_confirmed` pair on both sides.** Storing with the plain form and
+looking up with the confirmed form gets you a miss every time: the stored entry
+has no second code to compare. Get both codes from `merlin_hash_tokens`:
 
 ```c
 uint64_t key = 0, confirm = 0;
@@ -71,56 +74,72 @@ merlin_lookup_result out;
 merlin_lookup_confirmed(key, confirm, tenant_id, &out);
 ```
 
-`merlin_deposit_bytes` also takes the second fingerprint (`confirm_hash`). Pass
-it there too.
+`merlin_deposit_bytes` also takes the second code (`confirm_hash`). Pass it
+there too.
 
-**Make the whole fleet the same.** If one host stores with the plain form, other
-hosts reuse its entries on one fingerprint only.
+⚠ **Make the whole fleet uniform.** If one host in your fleet stores with the
+plain form, every other host reuses those entries on one code only.
 
 ***
 
-## A mismatch is a miss, not an error
+## How it fails: a miss, not an error
 
 ```c
 st = merlin_lookup_confirmed(key, confirm, tenant_id, &out);
-/* fingerprints disagree -> MERLIN_OK with a MISS */
+/* disagreement -> reported as a MISS */
 ```
 
-Your host already handles a miss: it computes and stores. No new error path is
-needed.
+⭐ **A refusal is a miss.** Your host already handles a miss: it computes and
+stores. Nothing new to handle.
+
+Watch two counters in `merlin_get_stats`:
+
+| | |
+|---|---|
+| `confirm_rejections` | how often the second code disagreed |
+| `unconfirmed_hits` | hits served on the first code alone |
+
+⚠ **`unconfirmed_hits` above zero means part of your fleet is not using the
+confirmed path.** That is the number to alert on.
+
+⚠ **`confirm_rejections: 0` means *no collisions seen*.** It reads the same as
+*nothing is checking*, so check `unconfirmed_hits` too.
 
 ***
 
-## Counters to watch
+## A second check: the stored bytes themselves
 
-Read them with `merlin_get_stats`:
+The two codes decide **which** saved entry to reuse. A separate check decides
+whether the bytes that came back are **the bytes that were stored**. It runs on
+every read from disk.
+
+| | |
+|---|---|
+| **On disagreement** | the read is a **miss**: your host recomputes, exactly as for a cache miss |
+| **Counters** | `integrity_failures`, and an audit record naming the entry |
+
+⭐ **A mismatch is never served.** Recomputing is slower; it is not wrong.
+
+This catches a bad disk, a cut-off write, a partial restore. For the strongest
+protection of the files on disk, use [Encryption at Rest](Encryption-at-Rest).
+
+***
+
+## Verifying the check is live in your deployment
 
 ```c
 merlin_stats s;
 memset(&s, 0, sizeof s);
 s.struct_size = sizeof s;
 merlin_get_stats(&s);
+/* unconfirmed_hits == 0 AND confirm_rejections observed over time
+   => the second code is being checked                            */
 ```
 
-| Counter | Meaning |
-|---|---|
-| `confirm_rejections` | the second fingerprint did not match, so the lookup was a miss |
-| `unconfirmed_hits` | hits served on one fingerprint only |
-| `integrity_failures` | a saved block did not pass its check when read from disk |
-
-**`unconfirmed_hits` above zero means part of your fleet does not use the
-`_confirmed` path.** Alert on this number. It should be zero when every host
-uses the `_confirmed` pair on both sides.
-
-***
-
-## A second check when reading from disk
-
-Each saved block is checked when it is read from disk. If the check fails, the
-block is refused, the read counts as a miss, and `integrity_failures` goes up.
-
-For the strongest protection of files on disk, use
-[Encryption at Rest](Encryption-at-Rest).
+⭐ **A forced-collision test settles it for your build.** Store two entries whose
+first codes collide and whose second codes differ, then look up with
+`merlin_lookup_confirmed`: a miss proves the check runs. It is worth adding to
+your own integration tests.
 
 ***
 
@@ -129,15 +148,16 @@ For the strongest protection of files on disk, use
 | Symptom | Cause | Fix |
 |---|---|---|
 | every confirmed lookup misses | entries were stored with the plain form | store with `merlin_register_vram_confirmed` |
-| `unconfirmed_hits` above zero | some hosts use the plain form | use the `_confirmed` pair on every host |
-| `confirm_rejections` keeps rising | the two sides compute the second fingerprint differently | use `merlin_hash_tokens` on both sides |
+| `unconfirmed_hits` above zero | some hosts use the plain path | make the fleet uniform |
+| `confirm_rejections` climbing | genuine collisions, or two hosts computing the second code differently | use `merlin_hash_tokens` on both sides |
+| `confirm_rejections` is 0 | either no collisions, or nothing is checking | verify with the confirmed path in a test |
 | `integrity_failures` above zero | a saved file was damaged | the request recomputes; check the disk |
 
 ***
 
 ## Related
 
-* [API Reference](API-Reference)
+* [API Reference](API-Reference#2-the-request-path): the request path
 * [Encryption at Rest](Encryption-at-Rest)
 * [Payload Validation](Payload-Validation)
 * [Install](Install)

@@ -5,16 +5,16 @@
 
 | | |
 |---|---|
-| **Status** | Works |
+| **Status** | ✅ **Works** |
+| **Verified** | 23 August 2026, A40 and H100: a model upgrade fails strict mode and passes semantic mode · bundle **1.20 MiB** in the worst case, against a 10 MB target |
 | **Package** | `merlin_replay` (Python, pytest plugin) |
-| **Bundle size** | about 1.2 MiB at most, small enough to keep in git beside your tests |
 
 ***
 
 ## In plain words
 
-You cannot test an agent the way you test normal software, because it gives a
-different answer every time. So teams either do not test agents, or they write
+You cannot test an AI agent the way you test normal software, because it gives a
+different answer every time. So teams either do not test them, or they write
 tests so loose they catch nothing.
 
 This records one run of your agent as a small file of fingerprints (kilobytes,
@@ -43,16 +43,14 @@ The mistake is caught before a customer sees it, and you are told where to look.
 | Mode | Compares | Use it for |
 |---|---|---|
 | **strict** | everything, bit for bit | catching an unintended change |
-| **semantic** | the decisions: which tools, in what order, with which arguments, which branch, how many steps, the final answer | surviving a deliberate model upgrade |
+| **semantic** | the decisions: which tools, in what order, with which arguments, how many steps, what was finally answered | surviving a deliberate model upgrade |
 
-**Why semantic mode exists.** Strict mode fails on **every** model upgrade.
-That is correct, because everything changed. But a suite that goes red on every
-upgrade is a suite people switch off. Semantic mode asks whether the agent
+⭐ **Why semantic exists.** Strict mode fails on **every** model upgrade, and
+correctly so, because everything changed. Semantic mode asks whether the agent
 still *decided* the same things.
 
-Semantic mode does **not** check whether two answers "mean the same", and it
-does not check whether the answer is correct. Every check is an equality, so
-the test itself stays deterministic.
+Semantic mode does **not** check whether two answers "mean the same". Every
+check is an equality, so the test itself stays deterministic.
 
 ***
 
@@ -84,16 +82,14 @@ pytest --strict-only   # treat a scope mismatch as a failure
 pytest --replay-dir D  # where bundles live (default: tests/replays)
 ```
 
-**A missing bundle is a clear failure.** It is never recorded automatically,
-because that would make a fresh checkout pass every test without checking
-anything. Run `pytest --record` first.
+⚠ **A missing bundle is a clear failure.** It is never recorded automatically.
+Run `pytest --record` first.
 
-**`--re-record` is refused when a CI variable is set.** Re-recording in CI would
-turn every failure green. Re-record on your own machine, review the change,
-and commit the bundle.
+⚠ **`--re-record` is refused when a CI variable is set.** Re-record on your own
+machine, review the change, and commit the bundle.
 
-**Tracing is off by default.** With no trace active, nothing is recorded.
-Recording costs about 1 µs per step.
+⭐ **Tracing is off by default**, and costs nothing measurable when off.
+Recording costs **1.05 µs per step**.
 
 Want to see it first? `python -m merlin_replay.demo` runs a short demo with no
 GPU and no model download.
@@ -111,51 +107,49 @@ print(result.verdict, result.report)
 
 From C, the same check is `merlin_replay_check_scope(...)`.
 
-**A scope mismatch is not a test failure.** Do not mix up the two. A bundle
-recorded on different hardware tells you something different from a bundle
-whose agent really changed. The plugin reports a scope mismatch as a warning,
-not as a divergence (unless you pass `--strict-only`).
+⚠ **A scope mismatch is not a test failure.** A bundle recorded on different
+hardware is telling you something different from a bundle whose agent genuinely
+changed. The plugin reports a scope mismatch as a warning, not as a divergence
+(unless you pass `--strict-only`).
 
-**The GPU boundary was measured:**
+**Where the boundary is**, measured 23 August 2026:
 
 | | |
 |---|---|
-| CPU results, A40 vs H100 | **identical** |
-| GPU results, A40 (sm_86) vs H100 (sm_90) | **different** |
+| CPU run, A40 machine vs H100 machine | ⭐ **identical** |
+| GPU run, A40 (sm_86) vs H100 (sm_90) | ⚠ **different** |
 
-So strict replay is limited to **one engine build on one GPU architecture**.
-The checker also refuses a bundle recorded on CPU and replayed on GPU, even
-when every other field matches.
+So strict replay is scoped to **one build on one GPU architecture**. The check
+also refuses a bundle recorded on CPU and replayed on GPU.
 
-**Passing the scope check does not guarantee a bit identical replay.** It is a
-compatibility rule, not a proof.
+⚠ **Passing the scope check does not guarantee a bit identical replay.** It
+tells you the replay is meaningful here; it is not a proof.
 
 ***
 
 ## What is in a bundle, and what is not
 
-**In:** a manifest, one line per step, one line per tool call, and your
+✅ **In:** a manifest, one line per step, one line per tool call, and your
 assertions. Fingerprints only.
 
 **Not stored:**
 
 | | |
 |---|---|
-| tool responses | **hashes only**; you supply the mocks |
-| KV cache data | never; it is far too large |
+| tool responses | **fingerprints only**; you supply the mocks |
+| saved model memory | never |
 | model weights | never |
 
-**Sharing a bundle with someone who may not see the content:** set
+⭐ **Sharing a bundle with someone who may not see the content:** set
 `GALAHAD_REPLAY_REDACT=1` when you record. The input and output token ids are
-replaced with a digest, so the prompt and the answer cannot be read back.
-Strict replay still works. Without it, a bundle contains raw token ids, which
-can rebuild the prompt through the tokenizer, and the recorder warns you.
+replaced with a fingerprint, so the prompt and the answer cannot be read back.
+Without it, a bundle contains raw token ids, and the recorder warns you.
 
-**A redacted bundle needs its stored memory to still be there.** If a block it
+⚠ **A redacted bundle needs its stored memory to still be there.** If a block it
 uses has been removed from the store, replay stops with an error that names the
-step and the block. Keep those blocks, or record again without redaction.
+step and the block.
 
-**Side effects are not undone.** The email was still sent.
+⚠ **Side effects are not undone.** The email was still sent.
 
 ***
 
@@ -163,13 +157,13 @@ step and the block. Keep those blocks, or record again without redaction.
 
 | | |
 |---|---|
-| It does not say whether the answer is **correct** | that is evaluation, and is out of scope |
-| No similarity scores, no model judging a model | a threshold nobody can defend is worse than no test |
-| It does not replay runs with random sampling safely | a run with randomness may replay only by luck |
+| ❌ it does not say whether the answer is **correct** | that is evaluation, and is out of scope |
+| ❌ no similarity scores, no model judging a model | |
+| ❌ runs with random sampling are not replayed reliably | a run with randomness may replay only by luck |
 
-**Pin your sampling for runs you want to replay.** Set temperature to zero. With
-temperature above zero, a recorded bundle may pass or fail for reasons that have
-nothing to do with your change.
+⚠ **Random sampling is not detected for you.** If your agent runs with
+temperature above zero, a recorded bundle may pass or fail for reasons unrelated
+to your change. Set temperature to zero for runs you intend to replay.
 
 ***
 
@@ -178,16 +172,16 @@ nothing to do with your change.
 | Symptom | Cause | Fix |
 |---|---|---|
 | every replay fails after a hardware move | strict mode is per GPU architecture | check scope first; use semantic mode across hardware |
-| every replay fails after a model upgrade | expected in strict mode | use `pytest --semantic` |
+| every replay fails after a model upgrade | expected in strict mode | that is what `pytest --semantic` is for |
 | flaky pass and fail on the same code | sampling is not pinned | set temperature to zero for replayed runs |
 | `no bundle for 'name'` | the bundle was never recorded | run `pytest --record`, then commit `tests/replays/` |
 | `--re-record` refused | a CI variable is set | re-record locally and commit the bundle |
-| "the replay failed" with no detail | you read the status, not the report | read the full report; from C, `merlin_replay_last_report` names the step and token |
+| "the replay failed" with no detail | you read the status, not the report | read the full report; from C, `merlin_replay_last_report` names step and token |
 
 ***
 
 ## Related
 
-* [Inspector](Inspector): one moment rather than a whole run
+* [Memory Inspector](Inspector): one moment rather than a whole run
 * [Agent Connectors](Agent-Connectors): where the steps come from
-* [Install](Install) · [API Reference](API-Reference)
+* [Install](Install) · [API Reference](API-Reference#7-attribution-and-replay)

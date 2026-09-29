@@ -1,35 +1,36 @@
 <!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
-# Tenant Isolation
+# Multi Tenant Isolation
 
-**Keep each customer's memory apart from every other customer's, and see who is
-using capacity at whose cost.**
+**Keep one customer's memory unreachable from another's, and see who is
+crowding whom.**
 
 | | |
 |---|---|
-| **Status** | Isolation works. Capacity protection is **something you configure**: see [Protecting a tenant](#protecting-a-tenant). |
-| **Cross-tenant reads** | return **404** (not found), not 403 |
+| **Status** | ✅ **Isolation works.** ⚙ Capacity protection is **configured, not automatic**: see [What is manual rather than automatic](#what-is-manual-rather-than-automatic) |
+| **Verified** | cross tenant reads return **404, not 403**, on a real server |
 
 ***
 
 ## In plain words
 
-When two companies use the same server, neither may see the other's data.
-Galahad keeps each tenant's memory under its own key. One tenant cannot ask for
-another tenant's memory: the request simply finds nothing.
+If two companies use the same server, neither may see the other's data. This
+keeps them apart: one customer cannot find, or even ask for, another's memory.
 
-Galahad also **counts** what each tenant does: how often it finds something in
-memory, and how often its data is pushed out to make room for another tenant.
-When one customer says things got slow, you can see if another customer caused
-it.
+It also **counts** what each tenant is doing: how often they find something in
+memory, and how often their data gets pushed out to make room for someone else.
+So when one customer complains that things got slow, you can see whether another
+customer caused it.
 
-**Measuring and limiting are two separate things.** The counters are on by
-default. The limits are off until you set them.
+⚙ **Measuring and enforcing are two separate settings.** The counters are on by
+default; the limits are not. Set a reservation for each tenant you owe capacity
+to, and the counters tell you which tenants those are.
 
-### Example
+### The everyday example
 
-Two banks share a server. Bank A cannot read Bank B's memory. If Bank A runs a
-very large job and pushes Bank B's data out, the counters show it. A reservation
-set for Bank B in advance keeps the capacity Bank B is owed.
+Two banks share a server. Bank A cannot read Bank B's memory: a request for it
+simply finds nothing. If Bank A runs a huge job and pushes Bank B's data out,
+the counters show it, and a reservation set for Bank B in advance keeps the
+capacity it is owed.
 
 ***
 
@@ -49,37 +50,31 @@ set for Bank B in advance keeps the capacity Bank B is owed.
 
 ## Setting it up
 
-Choose a tenancy mode. **There is no default**: a server that does not state its
-mode refuses to start.
-
-| Mode | Use it when |
-|---|---|
-| `MERLIN_TENANCY_SINGLE` | one organisation. Gives the most reuse. |
-| `MERLIN_TENANCY_MULTI` | the tenants do not trust each other. Less sharing, on purpose. |
-
-**C API**
-
 ```c
-cfg.tenancy = MERLIN_TENANCY_MULTI;
+cfg.tenancy = MERLIN_TENANCY_MULTI;   /* separate trust domains */
 merlin_init(&cfg);
 ```
 
-**vLLM or SGLang**
-
-```bash
-export GALAHAD_TENANCY=multi     # or: single
-```
+With vLLM or SGLang, set `GALAHAD_TENANCY=multi`.
 
 Every call that reads or writes memory takes a `tenant_id`. Pass the ID of the
 customer the request belongs to.
 
-If the mode is not set, start-up fails with:
+⚠ **`MERLIN_TENANCY_SINGLE` is for one organisation and gives maximum reuse.**
+Use `MULTI` only when the tenants genuinely do not trust each other. It reduces
+sharing, which is the point.
+
+⚙ **There is no default, and a server that does not state its mode refuses to
+start:**
 
 ```text
-tenancy mode not configured
+merlin_init(tenancy=UNSET) -> tenancy mode not configured
 ```
 
-**Choose the mode once.** A store written in one mode is refused in the other
+A wrong guess would not fail loudly: it would miss every lookup, **or serve one
+tenant's memory to another.**
+
+⚠ **Choose the mode once.** A store written in one mode is refused in the other
 mode (`MERLIN_ERR_TENANCY_MISMATCH`).
 
 ### Optional: a separate keyspace per tenant
@@ -117,36 +112,53 @@ merlin_get_tenant_stats(rows, 64, &n);           /* n can be larger than 64: the
 | Counter | Meaning |
 |---|---|
 | `tenant_id` | which tenant this row is about |
-| `hits` / `misses` | how well this tenant's memory is working |
-| `evictions_caused` | this tenant pushed saved data out |
+| `hits` · `misses` | how well this tenant's memory is working |
+| `evictions_caused` | this tenant pushed someone else's data out |
 | `evictions_suffered` | this tenant's data was pushed out |
-| `blocks_materialised` | how many new entries this tenant created |
+| `blocks_materialised` | how much they brought in |
 
-**`evictions_caused - evictions_suffered` is the pressure this tenant puts on
-other tenants.** When a tenant pushes out its own data, both counters go up, so
-the difference shows only the effect on others.
+⭐ **`caused - suffered` is net pressure on other tenants.** When a tenant
+pushes out its own data, both counters go up, so the subtraction shows pressure
+on *others* rather than total churn.
 
-`merlin_reset_tenant_stats()` sets the counters back to zero, for example to
-measure one time window. Saved memory is not touched.
+Reading the counters is cheap enough to do on a busy path.
+`merlin_reset_tenant_stats()` sets them back to zero, for example to measure one
+time window. Saved memory is not touched.
 
 ***
 
 ## Protecting a tenant
 
 ```c
-merlin_reserve_tenant_vram(tenant_id, bytes);   /* guaranteed GPU memory for this tenant */
+merlin_reserve_tenant_vram(tenant_id, bytes);   /* guaranteed capacity */
 ```
 
-* **The default reservation is zero.** Until you set one, capacity is shared
-  freely.
-* A multi-tenant deployment that owes a tenant guaranteed capacity should set a
-  reservation for that tenant at start-up.
+⚙ **The default reservation is zero**, which means capacity is shared freely
+until you say otherwise. A multi tenant deployment that owes anyone guaranteed
+capacity should set a reservation per tenant at startup.
+
 * If all reservations together are larger than the memory Galahad may use, the
   call returns `MERLIN_ERR_CAPACITY`.
 * `bytes = 0` removes the reservation.
 
-**In one line:** reservations protect capacity; the counters tell you who needs
-one.
+***
+
+## What is manual rather than automatic
+
+⚙ **Protection is something you configure.** There is no automatic defence
+against a noisy neighbour: an operator who sets reservations is protected, one
+who does not is not.
+
+| | |
+|---|---|
+| ✅ built in | tenant separation, per tenant counters, reservations, tenant erasure |
+| ⚙ **configure it yourself** | set reservations in advance for tenants you owe capacity |
+| ⚠ **not available** | per tenant memory use in bytes: `merlin_tenant_stats` has no `bytes_resident` field. Use `blocks_materialised` as a stand-in |
+
+⚠ **The counters do not change what gets evicted.** They are measurement.
+
+⭐ **In one line:** reservations protect capacity; the counters tell you who
+needs one.
 
 ***
 
@@ -157,28 +169,29 @@ size_t removed = 0;
 merlin_forget_tenant(tenant_id, 1, &removed);
 ```
 
-This removes the tenant's saved entries. With `erase_payloads = 1` it also
-deletes the tenant's saved files. With `0`, the files stay on disk.
+**This is the GDPR call.** It removes the tenant's saved entries. With
+`erase_payloads = 1` it also deletes the tenant's saved files. With `0`, the
+files stay on disk.
 
 With [Encryption at Rest](Encryption-at-Rest), you can also destroy the
 tenant's key in your key manager. The tenant's data can then no longer be read.
 
 ***
 
-## Cross-tenant requests to the Inspector
+## Isolation, proven
 
-The [Inspector](Inspector) applies the same rules:
+Through a real server, with the [Memory Inspector](Inspector):
 
-| Request | Answer |
+| | |
 |---|---|
-| tenant 1 reads its own block | **200** |
-| tenant 0 asks for tenant 1's block | **404** |
-| an admin reads it | 200 |
-| any sub-resource (`/tensors`, `/lineage`) from another tenant | **404** |
-| a mistake in a permission setting | the server refuses to start |
+| tenant 1 reads its own entry | **200** |
+| **tenant 0 asks for the same entry** | ⭐ **404, not 403** |
+| admin reads it | 200 |
+| every sub resource (`/tensors`, `/lineage`) | **404** cross tenant |
+| a misspelled permission | **startup failure, exit 2** |
 
-**Why 404 and not 403:** a 403 would confirm that the block exists. The tenant
-check runs on the server and is never read from a query parameter.
+⭐ **Why 404 and not 403.** A 403 would confirm the entry exists. The tenant
+check is made on the server, never taken from the request.
 
 ***
 
@@ -186,18 +199,17 @@ check runs on the server and is never read from a query parameter.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `tenancy mode not configured` | `cfg.tenancy` not set, or `GALAHAD_TENANCY` not set | set `single` or `multi` |
-| `MERLIN_ERR_TENANCY_MISMATCH` at start-up | the store was written in the other mode | use the original mode, or a new store directory |
+| `tenancy mode not configured` | `cfg.tenancy` left at zero, or `GALAHAD_TENANCY` not set | set `SINGLE` or `MULTI` |
+| `MERLIN_ERR_TENANCY_MISMATCH` at startup | the store was written in the other mode | use the original mode, or a new store directory |
 | a tenant's lookups all miss | its salt changed | restore the original salt |
-| one tenant slows down another | no reservation set | `merlin_reserve_tenant_vram` for the tenant you owe capacity |
-| `evictions_caused` is high for one tenant | this tenant pushes others out | set reservations for the tenants you owe capacity |
-| you want per-tenant memory use in bytes | there is no bytes counter per tenant | use `blocks_materialised` as an estimate |
+| one tenant starves another | no reservation set | `merlin_reserve_tenant_vram`; there is no automatic defence |
+| `evictions_caused` high for one tenant | they are crowding others | set reservations for the tenants you owe capacity |
+| you want per tenant memory use in bytes | `merlin_tenant_stats` has no `bytes_resident` field | use `blocks_materialised` as a stand-in |
 
 ***
 
 ## Related
 
-* [Encryption at Rest](Encryption-at-Rest)
-* [Inspector](Inspector)
-* [Install](Install)
-* [API Reference](API-Reference)
+* [Encryption at Rest](Encryption-at-Rest): per tenant keys and erasure
+* [Memory Inspector](Inspector)
+* [Install](Install) · [API Reference](API-Reference)

@@ -1,36 +1,37 @@
 <!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # Encryption at Rest
 
-**Encrypt everything Galahad writes to disk, with a key that your own key
+**Everything Galahad writes to disk is encrypted, with a key your own key
 manager holds.**
 
 | | |
 |---|---|
-| **Status** | Works. The shipped `libgalahad.so` encrypts everything it writes. |
-| **Needs** | a key: your key manager in production, or a key file for testing. OpenSSL 3.0 (`libcrypto.so.3`). |
-| **Cipher** | AES-256-GCM, 128-bit tag, never truncated |
+| **Status** | ✅ **Works, and on in every shipped library**: `libgalahad.so` encrypts everything it writes |
+| **Verified** | 9.77 GiB written, restarted and read back byte exact, zero drift · load cost within measurement noise (580 MB block, Intel Xeon Gold 6342, local NVMe) |
+| **Needs** | a key: your key manager in production, or a key file to try it out · OpenSSL 3.0 (`libcrypto.so.3`) |
+| **Cipher** | AES-256-GCM |
 
 ***
 
 ## In plain words
 
 Galahad saves the model's working memory to disk so it can be reused later.
-These files hold what your users typed. On a shared server, or a laptop that
-can be lost, that is a risk.
+Those files hold whatever your users typed. On a shared machine, or a laptop
+that can be lost, that is a problem.
 
-Galahad encrypts every one of these files, and the index that lists them. The
-key does not live in Galahad: your key manager gives it to Galahad at start-up,
-and Galahad forgets it when it stops.
+So every one of those files is encrypted, and so is the index that lists them.
+The key never lives in Galahad: your own key manager hands it over when Galahad
+starts, and Galahad forgets it when it stops.
 
-**The result is exact.** The text that comes back is identical to the text that
-went in, byte for byte. Encryption changes what is on the disk, not what your
-model reads.
+**It is exact.** The text that comes back out is identical to the text that went
+in, byte for byte. Encryption changes what is on the disk, not what your model
+reads.
 
-### Example
+### The everyday example
 
-A hospital runs an assistant over patient notes. Without encryption, the notes
-sit in plain files on the server. With it, someone who steals the disk gets
-unreadable data, and the key was never on that disk.
+A hospital runs an assistant over patient notes. Without this, the notes sit in
+plain files on the server. With it, someone who steals the disk gets noise, and
+the key was never on that disk to begin with.
 
 ***
 
@@ -48,10 +49,10 @@ unreadable data, and the key was never on that disk.
 
 ***
 
-## Giving Galahad a key
+## Giving it a key
 
-**There is nothing to turn on.** The shipped `libgalahad.so` always encrypts.
-You only choose where the key comes from, and you do this **before**
+⭐ **There is nothing to turn on.** The shipped `libgalahad.so` always encrypts.
+What you choose is where the key comes from, and you say so **before**
 `merlin_init`.
 
 **In production: your key manager**
@@ -59,78 +60,84 @@ You only choose where the key comes from, and you do this **before**
 ```c
 merlin_key_callbacks cb = {0};
 cb.struct_size = sizeof cb;
-cb.unwrap      = my_unwrap;     /* your KMS decrypts a stored key   */
-cb.wrap        = my_wrap;       /* your KMS encrypts a new key      */
-cb.available   = my_available;  /* return 0 after you erase a key   */
-cb.user        = my_context;    /* passed back to you unchanged     */
+cb.unwrap      = my_unwrap;     /* your KMS decrypts a stored key            */
+cb.wrap        = my_wrap;       /* your KMS encrypts a new one               */
+cb.available   = my_available;  /* 0 after you crypto-erase a key            */
+cb.user        = my_context;    /* passed back to you unchanged              */
 merlin_set_key_provider(&cb);
-merlin_init(&cfg);              /* returns MERLIN_ERR_NO_KEY_PROVIDER without a key source */
+merlin_init(&cfg);     /* refuses with MERLIN_ERR_NO_KEY_PROVIDER otherwise */
 ```
 
-Every callback returns 1 for success and 0 for failure.
+Every callback returns 1 for success and 0 for failure. Your callbacks can wrap
+AWS KMS, HashiCorp Vault, or any key manager you use.
 
-**For testing: a key file** (32 random bytes, or 64 hex characters, with
-`chmod 600`)
+**To try it out: a key file** (32 random bytes, or 64 hex characters,
+`chmod 600`):
 
 ```c
 merlin_use_file_key_provider("/var/galahad/store.key", 1);   /* 1 = "I know this is unsafe" */
 ```
 
-With vLLM or SGLang, set `GALAHAD_KEY_FILE=/var/galahad/store.key` instead.
-Galahad prints `UNSAFE KEY PROVIDER ACTIVE` every time, because the key is on
-the same machine as the data it protects. Use a key manager in production.
+With vLLM or SGLang, set `GALAHAD_KEY_FILE=/var/galahad/store.key` instead. The
+library prints `UNSAFE KEY PROVIDER ACTIVE` every time: the key sits on the same
+machine as the data it protects.
 
-**Call order.** Without a key source, `merlin_init` returns
-`MERLIN_ERR_NO_KEY_PROVIDER` (reason `GLH-E17`) and Galahad does not start.
-This is on purpose: a server that starts without encryption would be worse than
-a server that does not start.
+⚠ **Set the key source first.** Without one, `merlin_init` returns
+`MERLIN_ERR_NO_KEY_PROVIDER` (reason `GLH-E17`) and nothing runs. Galahad never
+starts without encryption.
 
-**One rule for your callbacks: on failure, return 0.** Never return 1 with
-zeroed or partial key material. A partial key looks like success and is worse
+⚠ **One rule for your callbacks: on failure, return 0. Never return 1 with
+zeroed or partial key material.** Half a key looks like success and is worse
 than no key.
-
-Example callbacks for **AWS KMS** and **HashiCorp Vault** are available on
-request.
 
 ***
 
-## What it protects
+## What it protects, and what it does not
+
+✅ **Protected**
 
 | | |
 |---|---|
-| saved memory blocks | AES-256-GCM |
-| the index (ledger) | AES-256-GCM |
+| the saved memory | encrypted |
+| the index | encrypted |
 | the key | never written to disk by Galahad |
-| changed files | a modified file is refused **before** any data reaches you |
+| tampering | a modified file is rejected **before** any data reaches you |
 
-This is encryption *at rest*: it protects the files on disk. While a block is in
-use, it is in RAM and GPU memory, as with any at-rest encryption.
+⚠ **Not protected**
+
+| | |
+|---|---|
+| **file sizes** | roughly follow token count, so they reveal approximate prompt length |
+| **access patterns** | file modification times show which entries are used most |
+| **memory** | this is encryption *at rest*; decrypted data is in RAM and VRAM while in use |
+
+⚠ **If approximate prompt length is sensitive in your setting, include it in
+your threat model.**
 
 ***
 
 ## What it costs
 
-Measured on a 580 MB block load:
+Measured on a 580 MB block load, Intel Xeon Gold 6342, local NVMe:
 
 | | |
 |---|---|
-| without encryption | 110.54 ms |
-| with encryption | 109.93 ms |
+| plaintext | 110.54 ms |
+| encrypted | 109.93 ms |
 
-The difference is within measurement noise.
+**Within measurement noise:** the difference is under 1%.
 
 ***
 
 ## Correctness
 
-**Byte exact through the cipher.** Reused memory is identical to memory
-computed fresh, with encryption on.
+⭐ **Byte exactness holds through encryption:** 9.77 GiB written, restarted and
+read back with zero drift.
 
-**Checked against known answers.** The cipher is checked against the NIST
-known-answer test vectors, not only against itself.
+The cipher matches the NIST known-answer test vectors.
 
-**A changed or damaged file is refused, not read.** The request then simply
-recomputes.
+⭐ **A corrupted or modified file is refused, not read.** Galahad treats it as a
+miss and the model reads the text again.
 
 ***
 
@@ -138,9 +145,13 @@ recomputes.
 
 | | |
 |---|---|
-| rotation | keys can be rotated without rewriting the stored data |
+| rotation | keys rotate **without rewriting the data** |
 | erase a tenant's entries | `merlin_forget_tenant(tenant_id, 1, &removed)` removes the tenant's entries and deletes its saved files |
 | crypto-erase | destroy the tenant's key in your key manager and let your `available` callback return 0 for it; the tenant's data can no longer be read |
+
+⚠ **A crypto-erase makes data unreadable; the encrypted files stay on disk.** If
+your obligation is physical destruction, delete them too (pass `1` to
+`merlin_forget_tenant`, or delete them at the storage layer).
 
 See [Tenant Isolation](Tenant-Isolation) for tenants.
 
@@ -153,8 +164,9 @@ uint64_t failures = 0;
 merlin_key_failure_count(&failures);
 ```
 
-A value above zero means your key provider is failing. **Monitor this value.**
-A key provider that starts failing in the middle of the day is easy to miss.
+Non zero means your key provider is failing. ⭐ **Scrape this.** A provider that
+starts failing halfway through a day is the failure most likely to be noticed
+late.
 
 ***
 
@@ -162,15 +174,13 @@ A key provider that starts failing in the middle of the day is easy to miss.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `MERLIN_ERR_NO_KEY_PROVIDER` / `GLH-E17` | no key source | call `merlin_set_key_provider` (or `merlin_use_file_key_provider`, or set `GALAHAD_KEY_FILE`) **before** `merlin_init` |
-| init fails on an existing store | the store was written in an older format | start with a new store directory |
-| `merlin_key_failure_count` keeps rising | your key manager refuses or times out | check the key provider; Galahad never invents a key |
-| Vault works for a month, then fails everywhere | the token expired | renew the token; a provider that caches a token and never renews it will fail this way |
+| `MERLIN_ERR_NO_KEY_PROVIDER` / `GLH-E17` | no key source | `merlin_set_key_provider` (or `merlin_use_file_key_provider`, or `GALAHAD_KEY_FILE`) **before** `merlin_init` |
+| `merlin_key_failure_count` climbing | your KMS is refusing or timing out | check the provider; Galahad will not invent a key |
+| Vault works for a month, then fails everywhere | the token expired | renew it; make sure your provider renews its token |
 
 ***
 
 ## Related
 
-* [Install](Install)
-* [API Reference](API-Reference)
-* [Tenant Isolation](Tenant-Isolation)
+* [Install](Install) · [API Reference](API-Reference)
+* [Multi Tenant Isolation](Tenant-Isolation): per tenant keys and erasure

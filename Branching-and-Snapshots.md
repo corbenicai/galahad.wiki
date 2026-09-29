@@ -5,20 +5,10 @@
 
 | | |
 |---|---|
-| **Status** | Works |
-| **C API** | works on a llama.cpp context; needs a Galahad build with llama.cpp inside. **The official wheel is built this way** |
-| **vLLM / SGLang** | use the `galahad_branch` request flag instead (see below) |
-
-**Check your build first.** The six C functions below work on a llama.cpp
-context, so they need a Galahad build with llama.cpp inside. The official wheel
-has it. A library built without it still exports the same six functions, so
-your code links, but at runtime they answer *"no KV transport backend in this
-build"*. That is on purpose: a clear refusal is better than a link error at a
-customer's site.
-
-On vLLM or SGLang, the runtime owns the GPU memory, so you do not call these
-functions. You add the `galahad_branch` flag to a request instead. See the
-section "On vLLM or SGLang" below.
+| **Status** | ✅ **Works** |
+| **Verified** | 17 September 2026, RTX PRO 4500 Blackwell: a snapshot restored after a restart gives **bit identical** model output, and nothing decoded after the snapshot leaks in |
+| **Needs** | the shipped `libgalahad.so` or the Galahad Python package |
+| **vLLM / SGLang** | use the `galahad_branch` request flag instead ([see below](#on-vllm-or-sglang)) |
 
 ***
 
@@ -28,19 +18,18 @@ An agent that searches tries one idea, then another, then a third, all starting
 from the same understanding of the problem.
 
 Normally each attempt needs its own copy of that memory. Ten attempts, ten
-copies, ten times the GPU memory. That is what stops teams from running wide
-searches.
+copies, ten times the GPU memory. That is what stops teams running wide searches.
 
 **Branching shares the memory instead of copying it.** Every branch reads the
-same state. Only the parts a branch actually *changes* get their own storage.
-Ten branches cost close to one, until they really start to differ.
+same underlying state; only the parts a branch actually *changes* get their own
+storage. Ten branches cost close to one, until they genuinely diverge.
 
 **Snapshots** are the same idea across time: mark the state at a moment, keep
-working, and come back to that exact moment later, even after a restart.
+working, and come back to that exact moment later, including after a restart.
 
 ### The everyday example
 
-A chess engine considers ten opening moves. Every line starts from the same
+A chess engine considering ten opening moves. Every line begins from the same
 board, thought about in the same way. Copying that thinking ten times is waste:
 the lines only differ *after* the first move.
 
@@ -53,14 +42,16 @@ Here, all ten share it, and each pays only for what makes it different.
 | | |
 |---|---|
 | **Fork a branch** | costs bookkeeping, not memory |
-| **Branches are isolated** | writing in one never corrupts another |
+| **Branches are isolated** | writing in one never changes another |
 | **Snapshot a branch** | a point in time you can return to |
-| **Restore after a restart** | the state comes back **bit identical**: the same bytes, not "close enough" |
+| **Restore after a restart** | ⭐ the state comes back **bit identical**, not approximately |
 | **Discard a branch** | drops what it added; shared state is untouched |
 
-**The strongest guarantee:** logits after snapshot, restart and restore are
-**bit identical** to the moment of capture. And nothing leaks in: tokens decoded
-*after* the snapshot are not in the restored branch.
+⭐ **Measured:** the model's output after snapshot, restart and restore is **bit
+identical** to the moment of capture. 30 tokens decoded *after* the snapshot
+were absent from the restored branch: **276 tokens restored, 276 expected.**
+
+⭐ **A damaged snapshot is refused**, with an error, rather than restored.
 
 ***
 
@@ -76,7 +67,13 @@ merlin_snapshot_branch(int32_t seq, void* context, uint64_t* out_snapshot_id);
 merlin_restore_snapshot(uint64_t snapshot_id, void* context, int32_t seq);
 ```
 
-`context` is your llama.cpp context handle, passed as an opaque pointer.
+`context` is your llama.cpp context handle, passed as an opaque pointer. These
+six functions need a Galahad build with llama.cpp inside; **the official wheel
+is built this way.** A library built without it still exports them, so your
+code links, but at run time they answer `no KV transport backend in this build`.
+
+With vLLM or SGLang, the plug-in uses the `merlin_branch_*` functions instead;
+see [API Reference §4](API-Reference#4-branching-and-snapshots).
 
 **Checkpoint or snapshot?**
 
@@ -86,13 +83,13 @@ merlin_restore_snapshot(uint64_t snapshot_id, void* context, int32_t seq);
 | survives a restart or a crash | **no** | **yes** |
 | use it for | undo inside one run, backtracking in a search | crash recovery, long pauses, moving work between processes |
 
-**Do not build crash recovery on a checkpoint.** It is gone when the process
+⚠ **Do not build crash recovery on a checkpoint.** It is gone when the process
 ends.
 
 **Things to know when you call the API:**
 
 * Create your llama.cpp context with `kv_unified` turned on. Without it, fork
-  returns `invalid argument` instead of letting llama.cpp abort.
+  returns `invalid argument`.
 * A context has at most 256 sequence ids. When they are all in use, fork
   returns `refused: over a configured cap`. Your search loop must handle this.
 * `merlin_list_branches` refuses a buffer that is too small. It still sets
@@ -116,7 +113,7 @@ cfg.model_fingerprint = your_fingerprint;       /* required, no default */
 merlin_init(&cfg);
 ```
 
-### Two fields have no default, on purpose
+### Two fields have no default
 
 **`tenancy`**: a server that does not state its mode **refuses to start**:
 
@@ -124,14 +121,12 @@ merlin_init(&cfg);
 merlin_init(tenancy=UNSET) → tenancy mode not configured
 ```
 
-Galahad will not guess the mode. A wrong guess does not fail loudly. It can
-miss every lookup or, worse, **serve one tenant's cache to another**. Use
-`MERLIN_TENANCY_SINGLE` for one company, `MERLIN_TENANCY_MULTI` for separate
-tenants. See [Tenant Isolation](Tenant-Isolation).
+A wrong guess would not fail loudly: it would miss every lookup, or serve one
+tenant's memory to another. See [Tenant Isolation](Tenant-Isolation).
 
 **`model_fingerprint`** identifies the model, tokenizer and quantisation. Memory
-is only shared between identical fingerprints, because reusing memory across a
-mismatch gives fluent, **wrong** output instead of an error.
+is only shared between identical fingerprints, because reusing it across a
+mismatch gives fluent, **wrong** output rather than an error.
 
 ### `struct_size` protects you across versions
 
@@ -139,14 +134,12 @@ mismatch gives fluent, **wrong** output instead of an error.
 merlin_init(struct_size=8) → ABI/struct_size mismatch
 ```
 
-A caller built against an older header is refused, instead of having its
-struct read wrongly.
+A caller built against a mismatched header is refused, rather than having its
+struct misread.
 
 ***
 
-## Everything refuses clearly
-
-Every bad call names its reason:
+## Every bad call names its reason
 
 | Call | Answer |
 |---|---|
@@ -157,23 +150,6 @@ Every bad call names its reason:
 | `merlin_restore_snapshot` with an unknown id | `not found` |
 | `merlin_restore_snapshot` under a different model | `model fingerprint mismatch; refused rather than grafted` |
 | any branch or snapshot call on a build without llama.cpp | `no KV transport backend in this build` |
-
-On a build without llama.cpp, the answer is *"no KV transport backend in this
-build"*: not a crash, and not a silent success. The function exists in every
-build so your code links. It tells you the truth at runtime.
-
-***
-
-## Integrity
-
-**A damaged snapshot is refused.** The stored data carries a digest that is
-checked on load, so a damaged block returns an error instead of restoring
-silently.
-
-**Encryption is the stronger guarantee.** The digest detects corruption. It
-does **not** stop tampering: someone who can write to your store can compute a
-new digest, but cannot forge an authenticated tag. For hostile environments,
-turn on [Encryption at Rest](Encryption-at-Rest).
 
 ***
 
@@ -208,12 +184,12 @@ Requests without the flag are not changed. Setup details are on
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `tenancy mode not configured` | `cfg.tenancy` left at `UNSET` | set `SINGLE` or `MULTI`; there is no default on purpose |
-| `ABI/struct_size mismatch` | header and library do not match | rebuild against the shipped header |
-| `no KV transport backend in this build` | built without llama.cpp inside | use the official wheel, or a build with llama.cpp |
-| `invalid argument` on fork | no context passed, or `kv_unified` is off | pass your context handle; turn on `kv_unified` |
+| `tenancy mode not configured` | `cfg.tenancy` left at `UNSET` | set `SINGLE` or `MULTI`; there is no default |
+| `ABI/struct_size mismatch` | header and library disagree | use the header shipped with the library |
+| `no KV transport backend in this build` | the library you loaded was built without llama.cpp inside | use the shipped `libgalahad.so` or the official wheel |
+| `invalid argument` on fork | no engine context passed, or `kv_unified` is off | pass your context handle; turn on `kv_unified` |
 | `refused: over a configured cap` on fork | all 256 sequence ids are in use | discard finished branches first |
-| branches use more memory than expected | they really differ now | sharing only covers what is unchanged |
+| branches use more memory than expected | they have genuinely diverged | sharing only covers what is unchanged |
 
 ***
 

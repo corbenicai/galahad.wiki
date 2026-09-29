@@ -1,11 +1,12 @@
 <!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # Running on Kubernetes
 
-**Probes, metrics, an off switch, and the storage choice that silently makes
+**Probes, metrics, an off switch, and the storage mistake that silently makes
 every read about 17 times slower.**
 
 | | |
 |---|---|
+| **Status** | ✅ **Works** |
 | **What you set up** | a local disk volume for the store, the Galahad settings, three health probes, and a metrics scrape |
 | **Needs** | a vLLM or SGLang image with the Galahad package installed, and a licence ([Install](Install)) |
 
@@ -13,42 +14,44 @@ every read about 17 times slower.**
 
 ## In plain words
 
-On Kubernetes, things restart all the time: deploys, autoscaling, spot
+On Kubernetes, things restart constantly: deploys, autoscaling, spot
 reclaims, node drains. Several times a day, by design.
 
-That makes lasting memory worth much more here than on a single server. On
-Kubernetes, the platform restarts things **for** you.
+That makes durable memory worth much more here than on a single server. On
+Kubernetes the platform restarts things **for** you, and Galahad means a
+restarted pod does not start empty.
 
-### Example
+### The everyday example
 
-A rollout replaces every pod at lunchtime. Without Galahad, every pod starts
-empty and the next hour is slow for everyone. With Galahad, the new pods read
-the same memory the old ones built.
+A rollout replaces every pod at lunchtime. Without this, every pod starts empty
+and the next hour is slow for everyone. With it, the new pods read the same
+memory the old ones built.
 
 ***
 
-## Storage: the choice that matters most
+## The storage default that costs you
 
-**Kubernetes' default storage is usually network storage. It is about 17 times
-slower, and nothing tells you.**
+**Kubernetes' default storage is usually network backed, and it is about 17
+times slower.**
 
 | | |
 |---|---|
-| local disk, one large block | **44 ms** |
+| local disk, 580 MB block | **44 ms** |
 | network volume, same block | **780 ms** |
 
-The pod is healthy, the cache works, everything looks correct, and every read
-costs far more than it should. Galahad prints a storage warning at startup, and
-the `merlin_storage_class` metric shows the class (see [Metrics](#metrics)).
+⚠ **The pod stays healthy.** The cache works and everything looks correct, but
+every read costs seventeen times what it should. Galahad prints a warning at
+startup, and the `merlin_storage_class` metric shows the class (see
+[Metrics](#metrics)); check for both.
 
 Two more storage choices that lose the cache:
 
 | Trap | What happens |
 |---|---|
-| `emptyDir` | **erases the cache on every restart**, which defeats the whole point |
-| NVMe that lives only as long as the pod | fast, and looks local, but is **wiped on every restart** |
+| `emptyDir` | **erases the cache on every restart** |
+| pod-lifetime NVMe | fast, looks local, and is **wiped on every restart** |
 
-**What to do:** give the store a local disk that outlives the pod, for example a
+⭐ **Give the store a local disk that outlives the pod**, for example a
 Kubernetes local PersistentVolume on the node's NVMe:
 
 ```yaml
@@ -81,9 +84,9 @@ spec:
               values: ["<your-node-name>"]
 ```
 
-**Size the claim to the disk.** A claim larger than the local disk never binds:
-the pod stays `Pending`, while the same size on network storage works at once.
-That makes local disk look broken when it is not.
+⚠ **Size the claim to the disk.** A claim larger than the local disk never
+binds: the pod stays `Pending`, while the same size on network storage works at
+once. That makes local disk look broken when it is not.
 
 Mount the volume and point Galahad at it:
 
@@ -133,10 +136,12 @@ livenessProbe:
   failureThreshold: 3
 ```
 
-**Liveness leaves the cache out on purpose.** If the cache is unavailable, the
-pod is degraded, not dead. Killing it would turn a slow server into no server.
+⭐ **Liveness does not include the cache.** If the cache is unavailable, the pod
+is degraded, not dead, so it keeps serving instead of being restarted.
 
-**Give the startup probe enough time.** A pod that holds a large store needs
+⚠ **Readiness never reports "healthy" when it cannot tell.**
+
+⚠ **Give the startup probe enough time.** A pod that holds a large store needs
 longer to read its index at startup. If the startup probe gives up too early,
 the pod is killed while it is still warming, and it looks like a crash loop.
 
@@ -150,32 +155,38 @@ env:
     value: "1"
 ```
 
-With this set, Galahad does not start, and the server serves normally without
-memory. A bad storage class or a block folder it cannot write to **cannot put
-your pod into a crash loop**. An empty value or `0` means Galahad is on.
-
-**Why it exists:** an operator at 3 a.m. needs a way to turn Galahad off without
-rebuilding an image.
+Galahad starts switched off and the server serves normally, without memory. A
+bad storage class or an unwritable store directory **cannot put your pod into a
+crash loop**, and you can turn Galahad off without rebuilding an image. An empty
+value or `0` means Galahad is on.
 
 ***
 
-## Shutdown
+## Shutdown timing, measured
 
-On shutdown, Galahad writes its last records to disk. This is fast: well under
-one second, even at a million records. The Kubernetes default of
-`terminationGracePeriodSeconds: 30` is plenty.
+`merlin_shutdown()` writes pending records to disk:
 
-Saved memory is already on disk, so a pod that is killed hard does not lose it.
+| Records | Flush |
+|---|---:|
+| 10k | 1.4 ms |
+| 100k | 18.8 ms |
+| 1M | **327.6 ms** |
+
+The Kubernetes default of `terminationGracePeriodSeconds: 30` is plenty: the
+flush is about 1.6% of that at a million records.
+
+⚠ **Skipping shutdown does not lose saved memory.** It loses the usage counters
+that decide what is loaded first after a restart.
 
 ***
 
 ## Metrics
 
 With vLLM, the Galahad connector serves Prometheus metrics at `/metrics` on port
-`9090` (set `GALAHAD_METRICS_PORT` to change it). It needs no
-`prometheus_client` library, so it adds nothing to your image.
+`9090` (set `GALAHAD_METRICS_PORT` to change it), with **no `prometheus_client`
+dependency**, so nothing extra goes into your image.
 
-Metric names start with `merlin_` for historical reasons. The ones to watch:
+Metric names start with `merlin_`. The ones to watch:
 
 | Metric | What it tells you |
 |---|---|
@@ -185,8 +196,11 @@ Metric names start with `merlin_` for historical reasons. The ones to watch:
 | `merlin_hits_total` · `merlin_misses_total` | memory found and not found |
 | `merlin_write_failures_total` | saves that failed |
 
-**Alert on `merlin_store_durable == 0`, not on `!= 1`.** A pod on a new volume
-correctly reports `-1`, so an alert on `!= 1` fires on normal rollouts.
+⭐ **Scrape `merlin_store_durable` in particular:** it tells you whether the
+store you think is durable actually is.
+
+⚠ **Alert on `merlin_store_durable == 0`, not on `!= 1`.** A pod on a new
+volume correctly reports `-1`, so an alert on `!= 1` fires on normal rollouts.
 
 To turn the health and metrics endpoints off, set `GALAHAD_OBSERVABILITY=0`.
 
@@ -196,9 +210,14 @@ To turn the health and metrics endpoints off, set `GALAHAD_OBSERVABILITY=0`.
 
 | | |
 |---|---|
-| **Ray Serve support** | not available. vLLM and SGLang are the supported paths |
+| **Ray Serve support** | not available. The vLLM and SGLang paths are the supported ones |
 | **Autoscaling, including scale to zero** | not available |
-| **Published multi-node rollout figures** | not published. Rollout behaviour depends on your storage, node count and model size. Measure it on your own cluster, or ask us for a measurement |
+| **Multi-node rollout figures** (hit rate, time to first token, recovery time) | ⚠ **not published**: no multi-node cluster measurement yet |
+
+⚠ **The single-node results on [Performance](Performance) do not carry over
+to a cluster.** Rollout behaviour depends on your storage, your node count and
+your model size. Measure it on your own cluster, or ask for a measurement run
+there.
 
 ***
 
@@ -206,11 +225,12 @@ To turn the health and metrics endpoints off, set `GALAHAD_OBSERVABILITY=0`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| everything works but is slow | network storage | use a local disk volume; check the startup warning and `merlin_storage_class` |
-| cache empty after every restart | `emptyDir`, or NVMe that lives only as long as the pod | both are wiped on restart; use a local PersistentVolume |
+| everything works but is slow | network backed storage | use a local disk volume; check the startup warning and `merlin_storage_class` |
+| cache empty after every restart | `emptyDir`, or pod-lifetime NVMe | both are wiped on restart; use a local PersistentVolume |
 | volume claim stays `Pending` | the claim is larger than the local disk | make the claim smaller than the disk |
-| pod crash loops at startup | bad storage class, or a block folder it cannot write to | set `GALAHAD_DISABLED=1` to keep serving, then fix storage |
+| pod crash loops at startup | bad storage class or unwritable store directory | set `GALAHAD_DISABLED=1` to get serving, then fix storage |
 | pod killed while warming up | startup probe gives up too early | raise the startup probe's `failureThreshold` |
+| pod killed during a deploy while flushing | grace period too short for your record count | raise `terminationGracePeriodSeconds`: 327.6 ms at 1M records |
 | liveness flapping | you added the cache to the liveness probe | do not; degraded is not dead |
 
 ***
@@ -218,5 +238,5 @@ To turn the health and metrics endpoints off, set `GALAHAD_OBSERVABILITY=0`.
 ## Related
 
 * [Install](Install) · [vLLM Connector](vLLM-Connector) · [SGLang Backend](SGLang-Backend)
-* [Tenant Isolation](Tenant-Isolation): if pods serve different customers
+* [Multi Tenant Isolation](Tenant-Isolation): if pods serve different customers
 * [Performance](Performance)
