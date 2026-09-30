@@ -35,6 +35,36 @@ more than the headline figures suggest.
 
 ***
 
+## Very long texts
+
+**Nothing to switch on.** A long text is read in parts. Galahad saves the
+reading of each part and gives back the part a question needs. The GPU memory
+stays the same size; only the disk use grows with the text.
+
+Measured on one NVIDIA A40 with Gemma 4 12B on llama.cpp, September 2026.
+A fact was placed at different depths in the text, then asked for:
+
+| Text length | Facts found | GPU memory (peak) |
+|---|---|---|
+| 1 million tokens | 5 of 5 | 33.8 GB |
+| 5 million tokens | 4 of 5 * | 33.8 GB |
+| 15 million tokens | 5 of 5 | 34.1 GB |
+| 30 million tokens | 5 of 5 | 34.1 GB |
+| 50 million tokens | 5 of 5 | 34.1 GB |
+
+\* The one miss at 5 million was a scoring error in the test: the right number
+was in the answer, shifted.
+
+**Depth barely changes the time.** The deepest fact at 1 million tokens came
+back in 7.7 s; the deepest at 50 million in 9.6 s. That is 52 times deeper for
+1.25 times the time.
+
+**What this does and does not show:** the parts that held the facts were kept;
+the rest of the text was read and then dropped, so 50 million tokens were not
+all stored at once. Plan your disk for the part of your text you want to keep.
+
+***
+
 ## Storage
 
 | | |
