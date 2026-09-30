@@ -159,7 +159,7 @@ read C to understand what a page is about.
 
 | Page | Status | For |
 |---|---|---|
-| [Performance and Limits](Performance) | ✅ Measured | What it costs, on what hardware, and which figures do not transfer to yours |
+| [Performance and Limits](Performance) | ✅ Measured | What it costs, texts up to 50 million tokens, and which figures do not transfer to yours |
 | [Cost Reporting](Cost-Reporting) | ⚠ Ships inert by design | What reuse saved in seconds and money, and why the money line stays blank until you supply a price |
 
 *More pages arrive as each capability is verified.*
