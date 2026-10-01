@@ -14,7 +14,7 @@ line.**
 ### Install check: run this first
 
 ```bash
-pip install galahad-<version>.whl       # carries sfab_agents and libgalahad.so
+pip install galahad-kv                   # carries the connectors and libgalahad.so
 # only if you keep the library elsewhere:
 # export GALAHAD_LIBRARY_PATH=/opt/galahad/lib/libgalahad.so
 ```

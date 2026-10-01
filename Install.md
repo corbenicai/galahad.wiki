@@ -7,20 +7,23 @@ each one works before you rely on it.**
 | | |
 |---|---|
 | **Status** | ✅ **Works**. Tested as a customer would, on fresh machines |
-| **Verified** | 29 September 2026, 4 × NVIDIA A10G (Ubuntu 24.04), vLLM 0.30; and a fresh Tesla T4 machine (Ubuntu 22.04) for the licence flow |
+| **Verified** | 1 October 2026, fresh NVIDIA L40S (Ubuntu 22.04): licence flow, and a zero-config encrypted store round-trip (deposit → restart → decrypt byte-exact) with **no key file** — the licence supplies the key. Also 29 September 2026, 4 × NVIDIA A10G (Ubuntu 24.04), vLLM 0.30 |
 | **Pick one** | [Bare](#option-1-bare-your-own-code) (your own C code) · [with vLLM](#option-2-with-vllm) · [with SGLang](#option-3-with-sglang) |
 
 ***
 
-## What you receive
+## What you get
+
+Everything installs with **`pip install galahad-kv`** — one package, no separate
+download. Inside it:
 
 | | |
 |---|---|
-| `libgalahad.so` | **all of Galahad, in one file.** Self-contained: it needs only `libcrypto.so.3` (OpenSSL 3), `libzstd.so.1` and the C library, which every current Linux has |
-| `merlin.h` | the C header for [Taliesin](Names) and storage |
-| `galahad_blaise.h` | the C header for [Blaise](Names), the document memory |
-| `galahad-licence`, `galahad-gpu-points`, `galahad-node-id` | the licence tools |
-| the Python package `galahad` | for vLLM and SGLang, with `libgalahad.so` inside it |
+| `libgalahad.so` | **all of Galahad, in one file**, shipped inside the wheel. Self-contained: it needs only `libcrypto.so.3` (OpenSSL 3), `libzstd.so.1` and the C library, which every current Linux has |
+| the vLLM + SGLang connectors | the production data plane, loaded automatically |
+| `galahad` command | one CLI: `galahad help`, `galahad doctor`, and the full licence flow (`free` / `buy` / `quote` / `status`) |
+| the licence tools | bundled in the package and driven by the `galahad` command |
+| the C headers | `merlin.h` (storage / [Taliesin](Names)) and `galahad_blaise.h` ([Blaise](Names)), on disk inside the package for C/C++ hosts |
 
 The C functions use the `merlin_` prefix. See [Names](Names).
 
@@ -37,6 +40,26 @@ The C functions use the `merlin_` prefix. See [Names](Names).
 # does the library load here at all? Nothing printed = yes.
 ldd libgalahad.so | grep "not found"
 ```
+
+### Verify it really came from Corbenic (recommended)
+
+`pip install galahad-kv` downloads from [PyPI](https://pypi.org/project/galahad-kv/)
+over HTTPS, and pip verifies each wheel's hash from the index automatically.
+
+For a locked, reproducible install (recommended for production), pin the exact
+hashes so pip refuses anything that does not match:
+
+```bash
+# capture the hash of the wheel pip would install, once, in a trusted environment
+pip download galahad-kv --no-deps -d ./galahad-dl
+sha256sum ./galahad-dl/galahad_kv-*.whl        # record this value
+
+# then require it everywhere
+pip install galahad-kv --require-hashes -r requirements.txt   # with the pinned sha256
+```
+
+The published project is `galahad-kv`, owner **Corbenic AI**. Install only that
+name from PyPI.
 
 ***
 
@@ -80,18 +103,23 @@ covers up to its points (+2%); a faster machine is refused with
 
 ## Option 1: Bare (your own code)
 
-No serving engine. Your program links `libgalahad.so` and calls it.
+No serving engine. Your program links `libgalahad.so` and calls it. The library
+and headers ship inside the pip package — copy them out to a stable location:
 
 ```bash
+pip install galahad-kv
+# find what pip installed and copy the .so + headers out
+PKG=$(python -c "import galahad_vllm, os; print(os.path.dirname(galahad_vllm.__file__))")
+LIB=$(python -c "import merlin, os; print(os.path.join(os.path.dirname(merlin.__file__),'lib'))")
 sudo mkdir -p /opt/galahad/lib /opt/galahad/include /var/galahad
-sudo cp libgalahad.so /opt/galahad/lib/
+sudo cp "$LIB"/libgalahad.so /opt/galahad/lib/
 sudo ln -sf libgalahad.so /opt/galahad/lib/libgalahad.so.1
-sudo cp merlin.h galahad_blaise.h /opt/galahad/include/
+# headers are in the package; or keep using them in place
 ```
 
-⚠ **Replace both files on every upgrade**, `libgalahad.so` **and**
-`libgalahad.so.1`. The loader opens the `.1` name, so a stale copy there keeps
-running the previous version.
+⚠ **On every upgrade, re-run `pip install -U galahad-kv` and re-copy**
+`libgalahad.so` (and refresh the `.so.1` symlink). The loader opens the `.1`
+name, so a stale copy there keeps running the previous version.
 
 ### The five minute check
 
@@ -109,9 +137,8 @@ int main(void) {
     cfg.tenancy           = MERLIN_TENANCY_SINGLE;   /* required, no default */
     cfg.model_fingerprint = 0xA11CE;                 /* required, no default */
 
-    /* the store is encrypted: say where the key comes from, BEFORE init */
-    merlin_use_file_key_provider("/var/galahad/store.key", 1);
-
+    /* The store is encrypted. The KEY COMES FROM YOUR LICENCE -- nothing to
+       configure here. Install it first (Step 0); merlin_init() finds it. */
     merlin_status st = merlin_init(&cfg);
     printf("merlin_init -> %s\n", merlin_status_string(st));
     merlin_shutdown();
@@ -120,18 +147,18 @@ int main(void) {
 ```
 
 ```bash
-head -c 32 /dev/urandom | sudo tee /var/galahad/store.key >/dev/null
-sudo chmod 600 /var/galahad/store.key
 cc -I /opt/galahad/include check.c -o check \
    -L /opt/galahad/lib -l:libgalahad.so -Wl,-rpath,/opt/galahad/lib
 ./check
 ```
 
-Expected: `merlin_init -> ok`.
+Expected: `merlin_init -> ok` (with a licence installed at `/etc/galahad/`).
+Without a licence you get `MERLIN_ERR_NO_KEY_PROVIDER` — install one (Step 0).
 
-⚠ **The key file is for trying it out.** It sits beside the data, and the
-library prints an `UNSAFE KEY PROVIDER` warning every time. In production your
-key manager hands the key over through `merlin_set_key_provider()`. See
+⚠ **No key file, and none needed.** The licence supplies the storage key
+automatically, so there is nothing to generate, place beside the data, or rotate
+by hand. If instead you run a **key manager (KMS)**, register it through
+`merlin_set_key_provider()` before `merlin_init()`. See
 [Encryption at Rest](Encryption-at-Rest).
 
 ### The two fields with no default
@@ -160,28 +187,30 @@ No code. One setting on `vllm serve`.
 
 ```bash
 pip install vllm                         # if you do not have it yet
-pip install galahad-<version>.whl        # the package; libgalahad.so is inside it
+pip install galahad-kv                    # the package; libgalahad.so is inside it
 ```
 
 Check:
 
 ```bash
-python -c "from merlin import _ffi; print('galahad ok,', _ffi.lib._name)"
+galahad doctor                           # library loads? licence? store writable?
 ```
 
 ### Run
 
 ```bash
 export GALAHAD_CACHE_DIR=/var/galahad          # the store (fast local disk)
-export GALAHAD_KEY_FILE=/var/galahad/store.key # 32 random bytes, chmod 600
-export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic
+# No GALAHAD_KEY_FILE: the licence supplies the storage key automatically.
+export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic   # only if not in /etc/galahad
 
 vllm serve Qwen/Qwen3-8B \
   --kv-transfer-config '{"kv_connector":"GalahadConnector","kv_role":"kv_both"}'
 ```
 
 That is the whole setup. vLLM finds Galahad by itself (the package registers a
-vLLM plugin); there is no module path to set.
+vLLM plugin); there is no module path to set. Encryption at rest is on with **no
+key file** — the licence is the key. (A customer-managed KMS is the alternative;
+see [Encryption at Rest](Encryption-at-Rest).)
 
 ### Several GPUs
 
@@ -225,19 +254,34 @@ Next: [vLLM Connector](vLLM-Connector): what it does, and the tested models.
 
 Galahad sits under SGLang's own cache as a durable disk tier.
 
+⚠ **Host RAM matters for SGLang.** SGLang's `--enable-hierarchical-cache` builds a
+large **CPU-RAM** mirror of the GPU KV cache (sized by `--hicache-ratio`), and
+Galahad is the disk tier under it. On a small-RAM box SGLang refuses to start with
+`Not enough host memory available. Requesting X GB but only have Y GB free` —
+**this is SGLang sizing its host cache, before Galahad is even reached**, not a
+Galahad fault. Rule of thumb: **system RAM ≥ model + SGLang's static allocation +
+(GPU-KV × hicache-ratio) + a few GB free** (e.g. a 24 GB GPU wants a 32 GB+ host).
+A 16 GB host cannot run the hierarchical cache; use a bigger host, a smaller
+`--hicache-ratio`, or run without `--enable-hierarchical-cache` (then there is no
+disk tier). vLLM does not have this requirement.
+
 ### Install
 
 ```bash
-pip install "sglang[all]"                # if you do not have it yet
-pip install galahad-<version>.whl
+pip install "sglang[all]==0.5.20"        # pinned: tested version
+pip install galahad-kv
 ```
+
+⚠ **Pin SGLang 0.5.20** (and vLLM 0.30 on the vLLM path). Newer SGLang/vLLM change
+internal APIs the connector binds to; an unpinned `pip install` can pull a version
+that fails to register the backend.
 
 ### Run
 
 ```bash
 export GALAHAD_CACHE_DIR=/var/galahad
-export GALAHAD_KEY_FILE=/var/galahad/store.key
-export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic
+# No GALAHAD_KEY_FILE: the licence supplies the storage key automatically.
+export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic   # only if not in /etc/galahad
 
 python -m sglang.launch_server --model-path Qwen/Qwen3-8B \
   --page-size 64 \
@@ -279,8 +323,7 @@ Next: [SGLang Backend](SGLang-Backend).
 | Setting | Default | What it does |
 |---|---|---|
 | `GALAHAD_CACHE_DIR` | `/tmp/galahad` | where the store lives. ⚠ `/tmp` is lost on reboot and shared by all users: set this |
-| `GALAHAD_KEY_FILE` | none | the store's key, for trying it out. Production: a key manager |
-| `GALAHAD_LICENCE_FILE` | `/etc/galahad/licence.lic` | the licence |
+| `GALAHAD_LICENCE_FILE` | `/etc/galahad/licence.lic` | the licence — **it supplies the storage key**, so no key file is needed |
 | `GALAHAD_DISK_BUDGET_GB` | half of the free disk space at start | the most Galahad may write. `0` turns the limit off |
 | `GALAHAD_DISK_FLOOR_GB` | 5 | always leave this much free. `0` turns it off |
 | `GALAHAD_TENANCY` | `single` | `multi` when separate customers share the server |
@@ -320,7 +363,7 @@ Nothing else is written, and nothing is sent anywhere.
 | `GLIBC_2.xx not found` | the OS is older than glibc 2.28 | use Ubuntu 20.04 or newer |
 | nothing written to disk, log says why | no licence, or `org.key` is not beside it | check `GALAHAD_LICENCE_FILE` and that `org.key` sits in the same folder |
 | `points-exceeded` | the machine is faster than the licence | a licence with more points: `galahad-licence buy` |
-| `ERR_NO_KEY_PROVIDER` / `GLH-E17` | the store is encrypted and no key was given | set `GALAHAD_KEY_FILE`, or register your key manager |
+| `ERR_NO_KEY_PROVIDER` / `GLH-E17` | the store is encrypted and no key was given | **install a licence** (`galahad-licence free/install`) — it supplies the key; or register a KMS with `merlin_set_key_provider()` |
 | `tenancy mode not configured` | `cfg.tenancy` left at zero | set `SINGLE` or `MULTI` |
 | `ABI/struct_size mismatch` | header and library disagree | use the header shipped with the library |
 | vLLM: `No such file or directory: 'ninja'` | vLLM builds kernels and needs `ninja` on `PATH` | run from the environment vLLM is installed in (`source venv/bin/activate`) |
