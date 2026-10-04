@@ -33,8 +33,13 @@ The C functions use the `merlin_` prefix. See [Names](Names).
 |---|---|
 | OS | Linux x86-64, **glibc 2.28 or newer** (Ubuntu 20.04+, Debian 11+, RHEL 8+) |
 | OpenSSL | 3.0 or newer (`libcrypto.so.3`). Standard on Ubuntu 22.04+ and RHEL 9+ |
-| GPU | any NVIDIA GPU the CUDA driver sees. Also runs without one (store only) |
-| Python | 3.9+, only for vLLM or SGLang |
+| GPU | an **NVIDIA** GPU the CUDA driver sees — a licence is bound to one. AMD and CPU-only hosts are not supported yet |
+| Python | **3.10–3.14** (the wheels cover these; there is no 3.9 wheel) |
+
+The bundled command-line tools (`galahad licence` etc.) carry their own extra
+libraries (such as `libcurl`) inside the package, so they also run on a minimal
+Linux. The engine `libgalahad.so` needs `libcrypto.so.3`, `libzstd.so.1` and the C
+library, which every current Linux has.
 
 ```bash
 # does the library load here at all? Nothing printed = yes.
@@ -67,20 +72,24 @@ name from PyPI.
 
 Galahad does not write to disk without a licence. **One GPU is free.**
 
+All licence commands are subcommands of the single `galahad` command that
+`pip install galahad-kv` puts on your PATH. A licence needs an **NVIDIA GPU**
+(AMD and CPU-only hosts are not supported yet).
+
 ```bash
 # 1. how many points is this machine? (points = measured GPU speed)
-galahad-gpu-points
+galahad points
 
 # 2a. one GPU: the free licence (non-commercial terms, 12 months, renewable)
-galahad-licence free --org <your-org-key> --email you@company.com \
-                     --accept-non-commercial
+galahad free --org <your-secret-key> --email you@company.com \
+             --accept-non-commercial
 
 # 2b. two or more GPUs: buy one (opens a checkout, then fetch it)
-galahad-licence buy   --org <your-org-key> --gpus 4
-galahad-licence fetch --reference <the reference the checkout gave you>
+galahad buy   --org <your-secret-key> --gpus 4
+galahad fetch --reference <the reference the checkout gave you>
 
 # 3. what a refusal code means, if you get one
-galahad-licence explain GLH-L07
+galahad explain GLH-L07
 ```
 
 This writes **two files** to `/etc/galahad/`: `licence.lic` and `org.key`.
@@ -88,11 +97,14 @@ This writes **two files** to `/etc/galahad/`: `licence.lic` and `org.key`.
 licence, and stores nothing without it. Somewhere else: pass `--out PATH` and set
 `GALAHAD_LICENCE_FILE=PATH` wherever Galahad runs; move both files.
 
-⚠ **How you know the licence is working:** Galahad writes to disk. Without a
-valid licence it serves normally but stores nothing, and says why in its log.
-(`galahad-licence status` prints the version; it does not judge the licence.)
+⚠ **`--org` is a SECRET KEY, not your company name.** It is half of your store
+key. Pick a value only you know, and **keep it identical** for as long as you want
+to read what you stored — changing it makes your existing memory unreadable. Treat
+it like a password, not a label.
 
-⚠ **Keep `--org` the same** for as long as you want to read what you stored.
+⚠ **How you know the licence is working:** run `galahad doctor` — it reports
+whether the library loads, a licence is installed and enforcing, and the store is
+writable. Without a valid licence Galahad serves normally but stores nothing.
 A new `--org` means a new, empty store.
 
 ⭐ **Price:** see [corbenic.ai/pricing](https://corbenic.ai/pricing). A licence
@@ -362,8 +374,8 @@ Nothing else is written, and nothing is sent anywhere.
 | `libcrypto.so.3: cannot open` | OpenSSL 1.1 only | install OpenSSL 3 (Ubuntu 22.04+ has it) |
 | `GLIBC_2.xx not found` | the OS is older than glibc 2.28 | use Ubuntu 20.04 or newer |
 | nothing written to disk, log says why | no licence, or `org.key` is not beside it | check `GALAHAD_LICENCE_FILE` and that `org.key` sits in the same folder |
-| `points-exceeded` | the machine is faster than the licence | a licence with more points: `galahad-licence buy` |
-| `ERR_NO_KEY_PROVIDER` / `GLH-E17` | the store is encrypted and no key was given | **install a licence** (`galahad-licence free/install`) — it supplies the key; or register a KMS with `merlin_set_key_provider()` |
+| `points-exceeded` | the machine is faster than the licence | a licence with more points: `galahad buy` |
+| `ERR_NO_KEY_PROVIDER` / `GLH-E17` | the store is encrypted and no key was given | **install a licence** (`galahad free` / `galahad install`) — it supplies the key; or register a KMS with `merlin_set_key_provider()` |
 | `tenancy mode not configured` | `cfg.tenancy` left at zero | set `SINGLE` or `MULTI` |
 | `ABI/struct_size mismatch` | header and library disagree | use the header shipped with the library |
 | vLLM: `No such file or directory: 'ninja'` | vLLM builds kernels and needs `ninja` on `PATH` | run from the environment vLLM is installed in (`source venv/bin/activate`) |

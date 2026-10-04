@@ -67,6 +67,48 @@ times the time.
 **Plan your disk** for the part of your text you want to keep: every saved
 part stays on disk until you remove it.
 
+### How to use it
+
+Nothing to switch on. You read the long text in parts and let Galahad save each
+part; the window moves over disk on its own.
+
+**With vLLM or SGLang:** serve the model with the Galahad connector (see
+[Install](Install)), set a store directory on a local disk, and send the text in
+parts the model's context can hold. Each part's reading is saved as it is read,
+and a later question restores the part it needs. No per-request flag.
+
+```bash
+export GALAHAD_CACHE_DIR=/var/galahad      # a local disk with room for the text
+# then serve as on the Install page; feed the text in context-sized parts
+```
+
+**Inside your own program (llama.cpp / libgalahad.so):** run `llama-server` with
+slot save and restore pointed at a local directory, deposit each part, and save
+its slot. A later question restores the matching slot and answers from it.
+
+```bash
+# one part's reading streams to disk, GPU memory stays flat as the window moves
+llama-server -m your-model.gguf -c 16384 --slot-save-path /var/galahad
+#   -c is one part's size; the whole text can be far larger than -c
+```
+
+**Sliding-window models (for example Gemma):** add `--swa-full` so a restored
+part is complete. See
+[Models with sliding windows](vLLM-Connector#models-with-sliding-windows).
+
+**Sizing.**
+
+| You set | What it means |
+|---|---|
+| **one part** | how many tokens the model reads at once (its context); fits in GPU memory |
+| **the store directory** | on a **local disk**, large enough for every part you keep |
+| **GPU memory** | stays flat at one part's size, no matter how long the whole text is |
+
+⚠ **Processed is not the same as retained is not the same as retrieved.** The
+model *processes* every part once as it reads it; it *retains* in GPU memory only
+the one part it holds now; it *retrieves* from disk the part a question needs.
+The whole text is not attended to at once. The window **moves**.
+
 ***
 
 ## Storage
