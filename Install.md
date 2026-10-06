@@ -97,10 +97,25 @@ This writes **two files** to `/etc/galahad/`: `licence.lic` and `org.key`.
 licence, and stores nothing without it. Somewhere else: pass `--out PATH` and set
 `GALAHAD_LICENCE_FILE=PATH` wherever Galahad runs; move both files.
 
-⚠ **`--org` is a SECRET KEY, not your company name.** It is half of your store
-key. Pick a value only you know, and **keep it identical** for as long as you want
-to read what you stored — changing it makes your existing memory unreadable. Treat
-it like a password, not a label.
+⚠ **`--org` is your store identifier — keep it identical** for as long as you want
+to read what you stored; a new `--org` means a new, empty store. Note `--org` is
+**sent to the activation service** (with your email, node-id and GPU info) to issue
+the signed licence, so it is an identifier, **not** your encryption secret.
+
+### Your store key, and what is sent
+
+**The key that encrypts your stored memory is held on your machine and is never
+transmitted to us.** It is derived locally:
+
+- **Passphrase (recommended, zero-knowledge):** set `GALAHAD_STORE_PASSPHRASE` to a
+  strong secret (≥ 12 bytes). The store key is `scrypt(passphrase, salt = org)`,
+  computed on your machine; we never receive or hold it.
+- **Otherwise the local `org.key`** (32 random bytes written to `/etc/galahad/`).
+  It stays on disk and is not transmitted.
+
+The licence does **not** carry a store key, so a copy of your licence alone cannot
+open your store — the passphrase or `org.key` is required. **There is no recovery:**
+lose both and the stored memory cannot be read by anyone, including us.
 
 ⚠ **How you know the licence is working:** run `galahad doctor` — it reports
 whether the library loads, a licence is installed and enforcing, and the store is
