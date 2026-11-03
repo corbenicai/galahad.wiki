@@ -1,20 +1,19 @@
-<!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # vLLM Connector
 
-**Let a vLLM server reload prompt memory from disk: after a restart, on one
+**Let a vLLM server reload prompt memory from disk — after a restart, on one
 GPU or across many.**
 
 | | |
 |---|---|
-| **Status** | ✅ **Works on vLLM**. Output identical, byte exact across a restart, on one GPU and on models split over several |
+| **Status** | ✅ **Works on vLLM** — output identical, byte exact across a restart, on one GPU and on models split over several |
 | **Verified** | 29 September 2026: **30 of 30 models** on vLLM 0.30, 4 × A10G, 1, 2 and 4 GPUs per model ([list below](#tested-models)) · Qwen3.5 9B answers after a load token-identical to Galahad off, **5 of 5** runs |
-| **Needs** | vLLM, the Galahad Python package, and a licence ([Install](Install#option-2-with-vllm)) |
+| **Needs** | vLLM and the Galahad Python package ([Install](install.md#2-with-vllm)). Free on a homelab (up to 4 consumer GPUs); no licence |
 
 ***
 
 ## In plain words
 
-When a vLLM server restarts (a deploy, a crash, a node being replaced), every
+When a vLLM server restarts — a deploy, a crash, a node being replaced — every
 bit of prompt memory it had built up is gone. The first users after a restart
 wait for work the server had already done minutes earlier.
 
@@ -44,12 +43,12 @@ the connector, on an A40 with Qwen3-8B.
 
 ## Using it
 
-The full steps are in [Install](Install#option-2-with-vllm). In short:
+The full steps are in [Install](install.md#2-with-vllm). In short:
 
 ```bash
-export GALAHAD_CACHE_DIR=/var/galahad          # the store, on fast local disk
-export GALAHAD_KEY_FILE=/var/galahad/store.key # or your key manager
-export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic
+export GALAHAD_CACHE_DIR=/var/galahad               # the store, on fast local disk
+export GALAHAD_STORE_PASSPHRASE='a long passphrase'  # the store key (or GALAHAD_STORE_KEY_FILE)
+export GALAHAD_ORG='your-org'                        # with the passphrase, derives the key
 
 vllm serve Qwen/Qwen3-8B \
   --kv-transfer-config '{"kv_connector":"GalahadConnector","kv_role":"kv_both","kv_load_failure_policy":"recompute"}'
@@ -110,12 +109,13 @@ back.
 | **Olmo 3** | 7B · 32B | 1 · 4 |
 
 ⚠ **Five ran as a different build of the same model**, because of the test
-GPUs, not Galahad:
+machine, not Galahad:
 
 | Model | Ran as | Why |
 |---|---|---|
 | Ministral 3 8B / 14B | Mistral's own BF16 build | the listed build is FP8; the A10G cannot run FP8 |
-| Devstral Small 2 24B | a BF16 build | the listed build is FP8, and Mistral publishes no BF16 build |
+| Devstral Small 2 24B | a community BF16 upload | FP8, and Mistral publishes no BF16 build |
+| Llama 3.1 8B | an ungated copy (8,030,261,248 parameters, same as Meta's) | Meta's repo needs an approved login |
 | Llama 3.3 70B · R1 Distill Llama 70B | FP8 builds | the full-precision weights do not fit in 96 GB |
 
 ⭐ **Hybrid models** (Qwen3.5 / 3.6 / 3.8) mix normal attention layers with
@@ -132,8 +132,8 @@ and vLLM serves normally, without memory. It never guesses.
 
 ## Sharing a preamble between requests
 
-If many of your requests begin the same way (a system prompt, a policy
-document, a tool schema), they can share that beginning instead of each
+If many of your requests begin the same way — a system prompt, a policy
+document, a tool schema — they can share that beginning instead of each
 computing it:
 
 ```bash
@@ -143,15 +143,12 @@ export GALAHAD_PAYLOAD_ORDER=chunk     # default: layer
 | | |
 |---|---|
 | **What it does** | makes every **64 tokens** a sharing point, instead of one coarse step |
-| **Measured** | a ~700-token shared preamble: **3 of 3** follow-up requests reused it. A ~359-token preamble, shorter than one coarse step: **2 of 4** reused it |
-| **What it costs** | sharing uses extra storage |
+| **Measured** | a ~700-token shared preamble: **3 of 3** follow-up requests reused it. A ~359-token preamble — shorter than one coarse step — **2 of 4** reused it |
+| **What it costs** | more disk: the stored form grows with the number of chunks, up to about **4.5×** at eight |
 | **When to leave it off** | requests that do not share a beginning. With nothing shared, the extra storage is the only effect |
 
 ⚠ **Set it once, before first use.** Changing it on a running deployment starts
 a fresh cache. The old entries are not lost or misread, simply not looked for.
-A value other than `layer` or `chunk` is refused with an error, not ignored.
-
-See also [Prefix Sharing](Prefix-Sharing).
 
 ### Checking it is working
 
@@ -170,7 +167,7 @@ grep 'KV Transfer metrics' /path/to/your/server.log | tail -1
 |---|---|
 | `chain_hits` | requests that **reused a shared beginning** |
 | `saver_chain_saved` | requests stored so their beginning can be shared |
-| `saver_chain_fallback` | stored the ordinary way instead (see below) |
+| `saver_chain_fallback` | stored the ordinary way instead — see below |
 | `hits_disk` · `hit_rate` | reuse of any kind |
 
 ⚠ **`chain_hits` at zero while `hits_disk` climbs** means reuse is happening the
@@ -197,8 +194,8 @@ window in GPU memory, and Galahad saves only that window. Measured on Gemma 4
 
 | | with the hybrid manager on |
 |---|---:|
-| KV room in the GPU memory | **60,484 tokens**, 2.3× what the same memory holds with the manager off |
-| one saved 9,472-token reading | **1.6 GB**: each window only, not the whole sequence (8.5 GB) |
+| KV room in the GPU memory | **60,484 tokens** — 2.3× what the same memory holds with the manager off |
+| one saved 9,472-token reading | **1.6 GB** — each window only, not the whole sequence (8.5 GB) |
 
 With Galahad attached, vLLM logs `hybrid KV manager ON` for every Gemma 4 and
 Olmo 3 model (29 September 2026).
@@ -210,7 +207,7 @@ package is not the current one. Install the current package.
 
 ## What you actually gain
 
-⭐ **The work is not done. That is the product.** A reused prompt costs no
+⭐ **The work is not done — that is the product.** A reused prompt costs no
 prefill at all: no GPU cycles, no energy, no queue time, no capacity consumed.
 
 | | |
@@ -232,7 +229,7 @@ Measured on an H100 with Qwen3-30B-A3B:
 purpose: no deadlock, no errors seen by clients, and still above vLLM without
 Galahad.
 
-⭐ **A slower GPU gains more**: 2.91× on an RTX PRO 4500 against 1.32× on an
+⭐ **A slower GPU gains more** — 2.91× on an RTX PRO 4500 against 1.32× on an
 H100 SXM. A fast GPU prefills quickly, so avoiding a prefill is worth less. **The
 H100 figures are the floor, not the ceiling.**
 
@@ -240,9 +237,9 @@ H100 figures are the floor, not the ceiling.**
 
 ## Storage
 
-⚠ **Network storage is about 17 times slower than local**: 44 ms versus 780 ms
-for a 580 MB block. Galahad warns at startup if the store is not on a local
-disk, but does not refuse: 780 ms still beats recomputing.
+⚠ **Network storage is 17.7× slower than local** — 44 ms versus 780 ms for a
+580 MB block. Galahad warns at startup if the store is not on a local disk, but
+does not refuse: 780 ms still beats recomputing.
 
 ⚠ **A RAM disk does not help.** Moving the store from disk to RAM did not raise
 throughput. A fast local disk is enough.
@@ -251,7 +248,12 @@ throughput. A fast local disk is enough.
 
 ## TensorRT-LLM
 
-A TensorRT-LLM connector is not yet available.
+A TensorRT-LLM connector ships alongside the vLLM one and requires a newer CUDA
+runtime.
+
+⚠ **The measurements on this page were taken on vLLM** and should not be assumed
+to transfer to TensorRT-LLM. Benchmark your own workload on that path before
+sizing around it.
 
 ***
 
@@ -262,7 +264,8 @@ A TensorRT-LLM connector is not yet available.
 | no `[galahad]` lines at startup | the package is not installed in vLLM's environment | `pip install` it into the same environment as vLLM |
 | `caching ENABLED` never appears | this model is not supported yet | the startup line says why; vLLM serves normally |
 | nothing saved | prompts shorter than `GALAHAD_MIN_TOKENS` | expected; lower it only if loading beats re-reading on your hardware |
-| nothing saved, log says no licence | the licence is missing or for fewer points | see [Install](Install#step-0-the-licence-every-install-needs-one) |
+| nothing saved, log says `homelab wall` / GPU blocked | a datacenter card, >4 GPUs, or multi-node — the licensed edition | see [Install](install.md#licensed-edition-datacenter--multi-node) |
+| nothing saved, no store key | no passphrase/key set | set `GALAHAD_STORE_PASSPHRASE` + `GALAHAD_ORG` (or `GALAHAD_STORE_KEY_FILE`) |
 | no hits after a restart | the store moved | `GALAHAD_CACHE_DIR` must point at the same store as before |
 | HTTP 500 once, `KV load failure` in the log | a block on disk is damaged, policy is `fail` | set `"kv_load_failure_policy":"recompute"` |
 | much slower than expected | the store is on network storage | the startup warning names it; use local disk |
@@ -272,7 +275,6 @@ A TensorRT-LLM connector is not yet available.
 
 ## Related
 
-* [Install](Install) · [API Reference](API-Reference)
-* [Prefix Sharing](Prefix-Sharing): for fleets with a shared preamble
-* [SGLang Backend](SGLang-Backend): the same idea for SGLang
-* [Performance](Performance)
+* [Install](install.md) · [API Reference](api-reference.md)
+* [Prefix Sharing](prefix-sharing.md) — for fleets with a shared preamble
+* [SGLang Backend](sglang-backend.md) — the same idea for SGLang

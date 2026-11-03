@@ -1,4 +1,3 @@
-<!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # Encryption at Rest
 
 **Everything Galahad writes to disk is encrypted, with a key your own key
@@ -6,7 +5,7 @@ manager holds.**
 
 | | |
 |---|---|
-| **Status** | ✅ **Works, and on in every shipped library**: `libgalahad.so` encrypts everything it writes |
+| **Status** | ✅ **Works, and on in every shipped library** — `libgalahad.so` encrypts everything it writes |
 | **Verified** | 9.77 GiB written, restarted and read back byte exact, zero drift · load cost within measurement noise (580 MB block, Intel Xeon Gold 6342, local NVMe) |
 | **Needs** | a key: your key manager in production, or a key file to try it out · OpenSSL 3.0 (`libcrypto.so.3`) |
 | **Cipher** | AES-256-GCM |
@@ -35,27 +34,13 @@ the key was never on that disk to begin with.
 
 ***
 
-## The basics
-
-**How it works**
-1. Before Galahad saves anything, it encrypts it with AES-256-GCM.
-2. The key comes from your key manager when Galahad starts. It is never written to disk.
-3. When Galahad reads a block back, it decrypts it. The model gets exactly the same data.
-
-**How to use it**
-1. Encryption is always on. There is nothing to switch on.
-2. Give Galahad a key before it starts: your key manager in production, or `GALAHAD_KEY_FILE` for a test.
-3. Start Galahad. Without a key it refuses to start, on purpose.
-
-***
-
 ## Giving it a key
 
 ⭐ **There is nothing to turn on.** The shipped `libgalahad.so` always encrypts.
 What you choose is where the key comes from, and you say so **before**
 `merlin_init`.
 
-**In production: your key manager**
+**In production — your key manager:**
 
 ```c
 merlin_key_callbacks cb = {0};
@@ -63,16 +48,14 @@ cb.struct_size = sizeof cb;
 cb.unwrap      = my_unwrap;     /* your KMS decrypts a stored key            */
 cb.wrap        = my_wrap;       /* your KMS encrypts a new one               */
 cb.available   = my_available;  /* 0 after you crypto-erase a key            */
-cb.user        = my_context;    /* passed back to you unchanged              */
+cb.user        = my_context;
 merlin_set_key_provider(&cb);
 merlin_init(&cfg);     /* refuses with MERLIN_ERR_NO_KEY_PROVIDER otherwise */
 ```
 
-Every callback returns 1 for success and 0 for failure. Your callbacks can wrap
-AWS KMS, HashiCorp Vault, or any key manager you use.
+Your callbacks can wrap AWS KMS, HashiCorp Vault, or any key manager you use.
 
-**To try it out: a key file** (32 random bytes, or 64 hex characters,
-`chmod 600`):
+**To try it out — a key file** (32 random bytes, `chmod 600`):
 
 ```c
 merlin_use_file_key_provider("/var/galahad/store.key", 1);   /* 1 = "I know this is unsafe" */
@@ -81,6 +64,15 @@ merlin_use_file_key_provider("/var/galahad/store.key", 1);   /* 1 = "I know this
 With vLLM or SGLang, set `GALAHAD_KEY_FILE=/var/galahad/store.key` instead. The
 library prints `UNSAFE KEY PROVIDER ACTIVE` every time: the key sits on the same
 machine as the data it protects.
+
+> **Free homelab edition — the passphrase key.** The free edition needs no key
+> manager and no licence. Its key is derived from a **passphrase + org** you
+> choose: set `GALAHAD_STORE_PASSPHRASE` and `GALAHAD_ORG` (or save the key once
+> with `galahad keygen` and point `GALAHAD_STORE_KEY_FILE` at it). The same
+> passphrase + org always produce the same key, on any machine — so a store is
+> **portable**: copy the store directory to another of your servers, set the same
+> passphrase + org there, and it opens byte-for-byte. A wrong passphrase opens
+> nothing. See [Install · Step 0](install.md#step-0-the-store-key-free-edition-no-licence).
 
 ⚠ **Set the key source first.** Without one, `merlin_init` returns
 `MERLIN_ERR_NO_KEY_PROVIDER` (reason `GLH-E17`) and nothing runs. Galahad never
@@ -146,22 +138,17 @@ miss and the model reads the text again.
 | | |
 |---|---|
 | rotation | keys rotate **without rewriting the data** |
-| erase a tenant's entries | `merlin_forget_tenant(tenant_id, 1, &removed)` removes the tenant's entries and deletes its saved files |
-| crypto-erase | destroy the tenant's key in your key manager and let your `available` callback return 0 for it; the tenant's data can no longer be read |
+| erasure | `merlin_forget_tenant`: destroy a tenant's key material and their data becomes unreadable |
 
-⚠ **A crypto-erase makes data unreadable; the encrypted files stay on disk.** If
-your obligation is physical destruction, delete them too (pass `1` to
-`merlin_forget_tenant`, or delete them at the storage layer).
-
-See [Tenant Isolation](Tenant-Isolation) for tenants.
+⚠ **Erasure makes data unreadable; the encrypted files stay on disk.** If your
+obligation is physical destruction, delete them at the storage layer.
 
 ***
 
 ## Health
 
 ```c
-uint64_t failures = 0;
-merlin_key_failure_count(&failures);
+uint64_t failures = merlin_key_failure_count();
 ```
 
 Non zero means your key provider is failing. ⭐ **Scrape this.** A provider that
@@ -182,5 +169,5 @@ late.
 
 ## Related
 
-* [Install](Install) · [API Reference](API-Reference)
-* [Multi Tenant Isolation](Tenant-Isolation): per tenant keys and erasure
+* [Install](install.md) · [API Reference](api-reference.md)
+* [Multi Tenant Isolation](tenant-isolation.md) — per tenant keys and erasure

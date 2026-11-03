@@ -1,13 +1,12 @@
-<!-- Copyright (c) 2026 Corbenic AI - Sietse Schelpe. All rights reserved. -->
 # SGLang Backend
 
 **A durable disk tier underneath SGLang's RadixAttention.**
 
 | | |
 |---|---|
-| **Status** | ✅ **Works, verified live** |
-| **Verified** | 29 September 2026, SGLang 0.5.20, A10G, Qwen3 8B, installed fresh as on the [Install](Install#option-3-with-sglang) page: after SGLang's own cache was emptied, **1,792 of 1,824 prompt tokens** came from Galahad; 27 September 2026, RTX A6000, Gemma 4 31B: **152,832 tokens** served from Galahad |
-| **Needs** | SGLang, the Galahad Python package, and a licence ([Install](Install#option-3-with-sglang)) |
+| **Status** | ✅ **Works, verified live** — two ways to run it: on its own, or on top of a backend you already run |
+| **Verified** | 29 September 2026, SGLang 0.5.20, A10G, Qwen3 8B, installed fresh as on the [Install](install.md#3-with-sglang) page: after SGLang's own cache was emptied, **1,792 of 1,824 prompt tokens** came from Galahad; 27 September 2026, RTX A6000, Gemma 4 31B: **152,832 tokens** served from Galahad |
+| **Needs** | SGLang and the Galahad Python package ([Install](install.md#3-with-sglang)). Free on a homelab (up to 4 consumer GPUs); no licence |
 
 ***
 
@@ -36,12 +35,12 @@ instead of recomputing it.
 
 ## Using it
 
-The full steps are in [Install](Install#option-3-with-sglang). In short:
+The full steps are in [Install](install.md#3-with-sglang). In short:
 
 ```bash
 export GALAHAD_CACHE_DIR=/var/galahad
-export GALAHAD_KEY_FILE=/var/galahad/store.key
-export GALAHAD_LICENCE_FILE=/etc/galahad/licence.lic
+export GALAHAD_STORE_PASSPHRASE='a long passphrase'   # the store key (or GALAHAD_STORE_KEY_FILE)
+export GALAHAD_ORG='your-org'
 
 python -m sglang.launch_server --model-path <model> \
   --page-size 64 \
@@ -84,11 +83,34 @@ found", counts the error, and **your server keeps serving**.
 
 ***
 
-## Choosing a storage backend
+## Two ways to run it
 
-SGLang's hierarchical cache uses one storage backend at a time. Galahad is one
-you can choose, in place of another such as `mooncake` or `file`. Switching is a
-change in the launch settings, not in your application.
+### 1. `galahad` — on its own
+
+Chosen instead of `mooncake`, `nixl`, `file`, `eic` or `aibrix`. A deployment
+picks one. This is the setup above.
+
+### 2. ⭐ `galahad+mooncake` — on top of Mooncake
+
+**Galahad on top of a backend you already run**, rather than instead of it.
+
+A fleet already running Mooncake keeps it — its network-shared pool, its
+capacity, its operations — and gains what Galahad adds: byte-exact verified
+restore, branching, per-tenant encryption.
+
+| Call | Behaviour |
+|---|---|
+| `get` | **Galahad first.** A local hit never crosses the network. On a miss, ask Mooncake; on a hit there, keep a local copy so the next request is local |
+| `set` | **both, Galahad first** |
+| `exists` | either tier: a key is present if either has it |
+
+⚠ **A value Galahad refuses to store is not served to the caller either.**
+Only checked data is ever served.
+
+⚠ **If Mooncake is down, Galahad keeps working on its own** and says so once in
+the log.
+
+Configured from SGLang's own configuration — **no application change**.
 
 ***
 
@@ -111,11 +133,11 @@ whole entries. SGLang's own RadixAttention continues to do prefix work above it.
 | no `Creating dynamic storage backend 'galahad'` line | `--enable-hierarchical-cache` missing | the disk tier sits under SGLang's hierarchical cache; turn it on |
 | nothing found after a restart | store path changed | `GALAHAD_CACHE_DIR` must point at the same store as before |
 | errors counted, server still serving | fail open is working | fix the underlying store; nothing is being cached meanwhile |
-| expecting partial prefix hits | this path stores and returns whole entries | use the [vLLM Connector](vLLM-Connector) where prefix reuse matters |
+| expecting partial prefix hits | this path stores and returns whole entries | use the [vLLM connector](vllm-connector.md) where prefix reuse matters |
 
 ***
 
 ## Related
 
-* [vLLM Connector](vLLM-Connector): the same idea for vLLM
-* [Install](Install) · [API Reference](API-Reference)
+* [vLLM Connector](vllm-connector.md) — the same idea for vLLM
+* [Install](install.md) · [API Reference](api-reference.md)

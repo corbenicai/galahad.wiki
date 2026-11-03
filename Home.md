@@ -86,8 +86,8 @@ See [Performance](Performance) and [Prefix Sharing](Prefix-Sharing).
 | **Or with one setting** | using [vLLM](vLLM-Connector) or [SGLang](SGLang-Backend)? Add one line of config and it works, with no code at all |
 | **Your data stays yours** | it runs on your machine; nothing is sent anywhere |
 | **Every model** | ⭐ **30 of 30** current models tested with vLLM on 29 September 2026: Qwen3 / 3.5 / 3.6 / 3.8, Gemma 4, Mistral, GLM, Llama, DeepSeek-R1, Phi-4, GPT-oss, Nemotron, Olmo. [List](vLLM-Connector#tested-models) |
-| **One GPU or many** | split a model over 2, 4 or more GPUs as you normally would; nothing else changes |
-| **One GPU is free** | from two GPUs on you pay by measured GPU speed. [Install](Install#step-0-the-licence-every-install-needs-one) |
+| **One GPU or many** | split a model over up to 4 consumer GPUs as you normally would; nothing else changes |
+| **Free on a homelab** | up to **4 consumer GeForce RTX GPUs**, no licence, no account, no call home. Datacenter cards / >4 GPUs / multi-node are a separate licensed edition. [Install](Install#step-0-the-store-key-free-edition-no-licence) |
 
 ### The names you will see
 
@@ -110,6 +110,7 @@ Every setting starts with `GALAHAD_`. [Names](Names) has the detail.
 | **running your own code**, no serving engine | [Install](Install), then [API Reference](API-Reference). This is the bare library, and it needs nothing else |
 | **running vLLM** | [Install](Install), then [vLLM Connector](vLLM-Connector) |
 | **running SGLang** | [Install](Install), then [SGLang Backend](SGLang-Backend) |
+| **on an RTX 5090 / Blackwell** | [Serving on a consumer Blackwell GPU](Homelab-Blackwell-Serving) — the engine setup gotchas (none are Galahad) |
 | **running Kubernetes** | [Install](Install), then [Running on Kubernetes](Kubernetes) |
 | **an engineer** with the library in hand | [Install](Install), then [API Reference](API-Reference) |
 
@@ -125,7 +126,7 @@ read C to understand what a page is about.
 | Page | Status | For |
 |---|---|---|
 | [Names](Names) | ⭐ **The vocabulary** | **Galahad, Taliesin, Blaise**: what each one is and which question it answers. Read it first if a name here is unfamiliar |
-| [Install](Install) | ✅ Works | The licence, then three ways to run it: **bare, with vLLM, with SGLang**. Tested as a customer would on a fresh machine |
+| [Install](Install) | ✅ Works | Free on a homelab — no licence; set a store key, then three ways to run it: **bare, with vLLM, with SGLang**. Tested as a customer would on a fresh machine |
 | [API Reference](API-Reference) | ✅ Works | All 104 functions, grouped by what you are trying to do |
 
 ### Connecting it to your engine
