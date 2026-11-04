@@ -16,13 +16,13 @@ rely on it.**
 | | |
 |---|---|
 | `libgalahad.so` | **all of Galahad, in one file.** Self-contained: it needs only `libcrypto.so.3` (OpenSSL 3), `libzstd.so.1` and the C library, which every current Linux has |
-| `merlin.h` | the header for [Taliesin](names.md) and storage (C) |
-| `galahad_blaise.h` | the header for [Blaise](names.md), the document memory (C) |
+| `merlin.h` | the header for [Taliesin](Names) and storage (C) |
+| `galahad_blaise.h` | the header for [Blaise](Names), the document memory (C) |
 | `galahad-inspector` | look inside a store (read-only) |
 | the Python package | for vLLM and SGLang: `galahad_vllm` + `merlin`, with `libgalahad.so` inside it |
 
 The free edition carries **no licence or registration tools** — it needs none. The
-C functions use the `merlin_` prefix. See [Names](names.md).
+C functions use the `merlin_` prefix. See [Names](Names).
 
 ### What your machine needs
 
@@ -173,7 +173,7 @@ SGLang paths — where the connector stores and restores for every request — i
 bare mode **your code does the two calls**: after a turn, deposit the state; on
 the next turn, look it up and reuse it instead of recomputing. If your loop only
 calls the model and never calls Galahad, nothing is stored and nothing is reused.
-See [API Reference](api-reference.md) for `merlin_deposit_*`, `merlin_hash_tokens`
+See [API Reference](API-Reference) for `merlin_deposit_*`, `merlin_hash_tokens`
 and `merlin_lookup`.
 
 Three checks, in order — each tells you exactly how far you got:
@@ -204,7 +204,7 @@ galahad-inspector --data-dir /var/galahad --listen 127.0.0.1:8080
 can run — 30 models tested on vLLM (Qwen, Llama, Mistral, Phi, DeepSeek, GLM,
 Gemma and more). Nothing here is model-specific to switch on.
 
-Next: [API Reference](api-reference.md).
+Next: [API Reference](API-Reference).
 
 ***
 
@@ -274,7 +274,7 @@ Look for these lines when vLLM starts:
 Ask the same long question twice. The second time vLLM's log shows the prompt
 was served from Galahad, and the answer is the same.
 
-Next: [vLLM Connector](vllm-connector.md) — what it does, and the tested models.
+Next: [vLLM Connector](vLLM-Connector) — what it does, and the tested models.
 
 ***
 
@@ -327,7 +327,7 @@ HiCache prefetch success ... loaded=1792
 Prefill batch, #new-seq: 1, #new-token: 32, #cached-token: 1792, ...
 ```
 
-Next: [SGLang Backend](sglang-backend.md).
+Next: [SGLang Backend](SGLang-Backend).
 
 ***
 
@@ -399,7 +399,7 @@ not carry.
 
 ## Related
 
-* [vLLM Connector](vllm-connector.md) · [SGLang Backend](sglang-backend.md)
-* [API Reference](api-reference.md) — every function
-* [Encryption at Rest](encryption-at-rest.md) — the key, and moving a store
-* [Names](names.md) — Galahad, Taliesin, Blaise
+* [vLLM Connector](vLLM-Connector) · [SGLang Backend](SGLang-Backend)
+* [API Reference](API-Reference) — every function
+* [Encryption at Rest](Encryption-at-Rest) — the key, and moving a store
+* [Names](Names) — Galahad, Taliesin, Blaise

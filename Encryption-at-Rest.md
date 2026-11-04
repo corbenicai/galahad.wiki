@@ -72,7 +72,7 @@ machine as the data it protects.
 > passphrase + org always produce the same key, on any machine — so a store is
 > **portable**: copy the store directory to another of your servers, set the same
 > passphrase + org there, and it opens byte-for-byte. A wrong passphrase opens
-> nothing. See [Install · Step 0](install.md#step-0-the-store-key-free-edition-no-licence).
+> nothing. See [Install · Step 0](Install#step-0-the-store-key-free-edition-no-licence).
 
 ⚠ **Set the key source first.** Without one, `merlin_init` returns
 `MERLIN_ERR_NO_KEY_PROVIDER` (reason `GLH-E17`) and nothing runs. Galahad never
@@ -169,5 +169,5 @@ late.
 
 ## Related
 
-* [Install](install.md) · [API Reference](api-reference.md)
-* [Multi Tenant Isolation](tenant-isolation.md) — per tenant keys and erasure
+* [Install](Install) · [API Reference](API-Reference)
+* [Multi Tenant Isolation](Tenant-Isolation) — per tenant keys and erasure

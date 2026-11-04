@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | **Status** | ✅ **Works, verified live** — two ways to run it: on its own, or on top of a backend you already run |
-| **Verified** | 29 September 2026, SGLang 0.5.20, A10G, Qwen3 8B, installed fresh as on the [Install](install.md#3-with-sglang) page: after SGLang's own cache was emptied, **1,792 of 1,824 prompt tokens** came from Galahad; 27 September 2026, RTX A6000, Gemma 4 31B: **152,832 tokens** served from Galahad |
-| **Needs** | SGLang and the Galahad Python package ([Install](install.md#3-with-sglang)). Free on a homelab (up to 4 consumer GPUs); no licence |
+| **Verified** | 29 September 2026, SGLang 0.5.20, A10G, Qwen3 8B, installed fresh as on the [Install](Install#3-with-sglang) page: after SGLang's own cache was emptied, **1,792 of 1,824 prompt tokens** came from Galahad; 27 September 2026, RTX A6000, Gemma 4 31B: **152,832 tokens** served from Galahad |
+| **Needs** | SGLang and the Galahad Python package ([Install](Install#3-with-sglang)). Free on a homelab (up to 4 consumer GPUs); no licence |
 
 ***
 
@@ -35,7 +35,7 @@ instead of recomputing it.
 
 ## Using it
 
-The full steps are in [Install](install.md#3-with-sglang). In short:
+The full steps are in [Install](Install#3-with-sglang). In short:
 
 ```bash
 export GALAHAD_CACHE_DIR=/var/galahad
@@ -133,11 +133,11 @@ whole entries. SGLang's own RadixAttention continues to do prefix work above it.
 | no `Creating dynamic storage backend 'galahad'` line | `--enable-hierarchical-cache` missing | the disk tier sits under SGLang's hierarchical cache; turn it on |
 | nothing found after a restart | store path changed | `GALAHAD_CACHE_DIR` must point at the same store as before |
 | errors counted, server still serving | fail open is working | fix the underlying store; nothing is being cached meanwhile |
-| expecting partial prefix hits | this path stores and returns whole entries | use the [vLLM connector](vllm-connector.md) where prefix reuse matters |
+| expecting partial prefix hits | this path stores and returns whole entries | use the [vLLM connector](vLLM-Connector) where prefix reuse matters |
 
 ***
 
 ## Related
 
-* [vLLM Connector](vllm-connector.md) — the same idea for vLLM
-* [Install](install.md) · [API Reference](api-reference.md)
+* [vLLM Connector](vLLM-Connector) — the same idea for vLLM
+* [Install](Install) · [API Reference](API-Reference)

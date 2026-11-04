@@ -7,7 +7,7 @@ GPU or across many.**
 |---|---|
 | **Status** | ✅ **Works on vLLM** — output identical, byte exact across a restart, on one GPU and on models split over several |
 | **Verified** | 29 September 2026: **30 of 30 models** on vLLM 0.30, 4 × A10G, 1, 2 and 4 GPUs per model ([list below](#tested-models)) · Qwen3.5 9B answers after a load token-identical to Galahad off, **5 of 5** runs |
-| **Needs** | vLLM and the Galahad Python package ([Install](install.md#2-with-vllm)). Free on a homelab (up to 4 consumer GPUs); no licence |
+| **Needs** | vLLM and the Galahad Python package ([Install](Install#2-with-vllm)). Free on a homelab (up to 4 consumer GPUs); no licence |
 
 ***
 
@@ -43,7 +43,7 @@ the connector, on an A40 with Qwen3-8B.
 
 ## Using it
 
-The full steps are in [Install](install.md#2-with-vllm). In short:
+The full steps are in [Install](Install#2-with-vllm). In short:
 
 ```bash
 export GALAHAD_CACHE_DIR=/var/galahad               # the store, on fast local disk
@@ -264,7 +264,7 @@ sizing around it.
 | no `[galahad]` lines at startup | the package is not installed in vLLM's environment | `pip install` it into the same environment as vLLM |
 | `caching ENABLED` never appears | this model is not supported yet | the startup line says why; vLLM serves normally |
 | nothing saved | prompts shorter than `GALAHAD_MIN_TOKENS` | expected; lower it only if loading beats re-reading on your hardware |
-| nothing saved, log says `homelab wall` / GPU blocked | a datacenter card, >4 GPUs, or multi-node — the licensed edition | see [Install](install.md#licensed-edition-datacenter--multi-node) |
+| nothing saved, log says `homelab wall` / GPU blocked | a datacenter card, >4 GPUs, or multi-node — the licensed edition | see [Install](Install#licensed-edition-datacenter--multi-node) |
 | nothing saved, no store key | no passphrase/key set | set `GALAHAD_STORE_PASSPHRASE` + `GALAHAD_ORG` (or `GALAHAD_STORE_KEY_FILE`) |
 | no hits after a restart | the store moved | `GALAHAD_CACHE_DIR` must point at the same store as before |
 | HTTP 500 once, `KV load failure` in the log | a block on disk is damaged, policy is `fail` | set `"kv_load_failure_policy":"recompute"` |
@@ -275,6 +275,6 @@ sizing around it.
 
 ## Related
 
-* [Install](install.md) · [API Reference](api-reference.md)
-* [Prefix Sharing](prefix-sharing.md) — for fleets with a shared preamble
-* [SGLang Backend](sglang-backend.md) — the same idea for SGLang
+* [Install](Install) · [API Reference](API-Reference)
+* [Prefix Sharing](Prefix-Sharing) — for fleets with a shared preamble
+* [SGLang Backend](SGLang-Backend) — the same idea for SGLang
