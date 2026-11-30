@@ -156,5 +156,5 @@ and worked** on the first try:
   first try; every failure before it was SGLang's own kernel/toolchain setup.
 - LMCache and Galahad import and coexist in the same environment with no conflict.
 
-The store key, the homelab wall, and the realmerlin engine needed no special
+The store key, the homelab wall, and the engine needed no special
 setup — `pip install galahad-kv`, set a passphrase, serve.
