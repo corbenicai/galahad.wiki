@@ -58,7 +58,7 @@ Both memories share the same protection: [Encryption at Rest](Encryption-at-Rest
 |---|---|
 | C functions for Taliesin and storage | the `merlin_` prefix, header `merlin.h`. This is only the name of the C interface; the product is Galahad |
 | C functions for Blaise | the `galahad_blaise_` prefix, header `galahad_blaise.h` |
-| Python, for vLLM and SGLang | `pip install galahad`; the plug-in module is `galahad_vllm` |
+| Python, for vLLM and SGLang | `pip install galahad-kv`; the plug-in module is `galahad_vllm` |
 | Python, for agent frameworks | `import sfab_agents` ([Agent Connectors](Agent-Connectors)) |
 | Python, for replay tests | `merlin_replay` ([Replay](Replay)) |
 | settings | every environment setting starts with `GALAHAD_` |
